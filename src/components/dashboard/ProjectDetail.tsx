@@ -3624,6 +3624,21 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
           }).catch(() => null)
         : null;
       const freshAirPts = freshAir?.data ?? [];
+      // La band (% ore occupate in fascia) richiede dati ORARI. fetchTimeseriesApi
+      // (getTableRoute) instrada su telemetry_daily oltre i 30 giorni: col buffer
+      // fuso, il range del mese corrente supera i 30 giorni dal ~giorno 29 (e i mesi
+      // da 31 gg nell'ultimo giorno) -> punti a mezzanotte, nessuno cade nelle ore
+      // occupate -> band 0 -> FGB Index 0 (bug "E/Critical" a fine mese). Quando il
+      // mese supera la finestra oraria rifetchamo l'aria sugli ultimi ~29 giorni:
+      // forza la tabella oraria e copre comunque tutte le ore occupate del periodo.
+      const DAY_MS = 24 * 3600 * 1000;
+      const bandAir = ((nowD.getTime() - monthStartUtc.getTime()) / DAY_MS > 29 && airDeviceIds.length > 0)
+        ? await reportApi.fetchTimeseriesApi({
+            device_ids: airDeviceIds, metrics: airMetrics,
+            start: new Date(nowD.getTime() - 29 * DAY_MS).toISOString(), end: endISO,
+          }).catch(() => null)
+        : null;
+      const bandPts = bandAir?.data?.length ? bandAir.data : freshAirPts;
 
       // Serie compatta per il PDF (media fra sonde per bucket) da punti freschi.
       const buildFresh = (cols: Array<{ key: string; metric: string }>) => {
@@ -3977,7 +3992,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
       const band: Record<string, { in_band: number; below: number; above: number }> = {};
       for (const k of Object.keys(bandDef)) {
         let n = 0, ib = 0, bl = 0, ab = 0;
-        for (const p of freshAirPts) {
+        for (const p of bandPts) {
           if (airKey(p.metric) !== k) continue;
           const lp = partsOf(tsOf(p)); if (!inMonth(lp)) continue;
           const wd = new Date(Date.UTC(lp.year, lp.month - 1, lp.day)).getUTCDay();
