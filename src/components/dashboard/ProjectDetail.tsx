@@ -29,6 +29,7 @@ import {
 import { useRealTimeEnergyData, useProjectTelemetry } from "@/hooks/useRealTimeTelemetry";
 // PDF: caricato on-demand solo quando l'utente genera un report (risparmia ~600KB all'avvio)
 import { Button } from "@/components/ui/button";
+import { ReportExportMenu } from "./ReportExportMenu";
 import { ProjectSettingsDialog } from "./ProjectSettingsDialog";
 import { ModuleGate } from "@/components/modules/ModuleGate";
 import { useProjectModuleConfig } from "@/hooks/useProjectModuleConfig";
@@ -3578,7 +3579,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
 
   // PDF Export handler (dichiarato PRIMA dell'early-return: gli hook devono
   // essere chiamati nello stesso ordine a ogni render - Rules of Hooks)
-  const handleExportPdf = useCallback(async () => {
+  const handleExportPdf = useCallback(async (mode: "download" | "view" = "download", viewWindow?: Window | null) => {
     if (!project || isGeneratingPdf) return;
     
     setIsGeneratingPdf(true);
@@ -3946,7 +3947,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
          PDF A4 vettoriale scaricato DIRETTAMENTE. Se la chiave non e' ancora
          configurata (503) o la chiamata fallisce, ripiega sulla STAMPA del
          browser. I dati si aggregano per GIORNO locale dai punti freschi. ── */
-      const { openReportForPrint, buildReportHtml } = await import("@/lib/report/reportHtml");
+      const { buildReportHtml, downloadReportPdf } = await import("@/lib/report/reportHtml");
       const tsOf = (p: ApiTimeseriesPoint) => (p.ts_bucket ?? p.ts ?? p.ts_hour ?? p.ts_day) as string;
       const partsOf = (iso: string) => getPartsInTz(new Date(iso), siteTz);
       // RY/RM/RlastDay/RnowDay/RnowHour = mese CORRENTE, calcolati in alto.
@@ -4018,24 +4019,26 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
         logo: "/whiteLogoPayoff.png",
       };
       const safeName = project.name.replace(/[^\w-]+/g, "_");
-      const fileName = `FGB Monitoring - ${safeName} - ${RY}-${String(RM).padStart(2, "0")}.pdf`;
-      let served = false;
-      try {
-        // logo con URL ASSOLUTO: lo scarica il Chrome del servizio PDF.
-        const html = buildReportHtml({ ...reportInput, logo: `${window.location.origin}/whiteLogoPayoff.png` });
-        const { data, error } = await supabase.functions.invoke("render-pdf", { body: { html } });
-        if (!error && data instanceof Blob && data.size > 1000) {
-          const url = URL.createObjectURL(data);
-          const a = document.createElement("a");
-          a.href = url; a.download = fileName; document.body.appendChild(a); a.click(); a.remove();
-          setTimeout(() => URL.revokeObjectURL(url), 15000);
-          served = true;
+      const absLogo = `${window.location.origin}/whiteLogoPayoff.png`;
+      const fullInput = { ...reportInput, logo: absLogo };
+      if (mode === "view") {
+        // "See report": apre il report (HTML, look reference) in una scheda per
+        // la consultazione. La finestra e' gia' aperta sul click (vedi UI) per
+        // non essere bloccata dal popup dopo gli await del fetch.
+        const html = buildReportHtml(fullInput);
+        const w = viewWindow ?? window.open("", "_blank");
+        if (w) {
+          const safeTitle = project.name.replace(/[<>&]/g, "");
+          w.document.open();
+          w.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>FGB Monitoring — ${safeTitle}</title></head><body>${html}</body></html>`);
+          w.document.close();
         }
-      } catch (e) {
-        console.warn("[report] render lato server non disponibile, ripiego sulla stampa", e);
+      } else {
+        // "Download as PDF": PDF lato client (immagini A4 nitide del report,
+        // pagine bloccate a 297mm -> nessuna distorsione). Niente server.
+        const fileName = `FGB Monitoring - ${safeName} - ${RY}-${String(RM).padStart(2, "0")}.pdf`;
+        await downloadReportPdf(fullInput, fileName);
       }
-      // Fallback: finche' render-pdf/PDFSHIFT_API_KEY non e' configurato.
-      if (!served) await openReportForPrint(reportInput, `FGB Monitoring — ${project.name}`);
     } catch (error) {
       console.error('PDF generation failed:', error);
     } finally {
@@ -4360,16 +4363,17 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
               dateRange={dateRange}
               onDateRangeChange={setDateRange}
             />
-            <Button
-              onClick={handleExportPdf}
-              disabled={isGeneratingPdf}
-              variant="outline"
-              size="sm"
-              className="h-9 w-9 p-0 bg-white/90 border-gray-200 rounded-full text-gray-800 hover:bg-fgb-secondary hover:text-foreground flex-shrink-0"
-              title={t('pd.export_pdf')}
-            >
-              {isGeneratingPdf ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />}
-            </Button>
+            <ReportExportMenu onExport={handleExportPdf} disabled={isGeneratingPdf}>
+              <Button
+                disabled={isGeneratingPdf}
+                variant="outline"
+                size="sm"
+                className="h-9 w-9 p-0 bg-white/90 border-gray-200 rounded-full text-gray-800 hover:bg-fgb-secondary hover:text-foreground flex-shrink-0"
+                title={t('pd.export_pdf')}
+              >
+                {isGeneratingPdf ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />}
+              </Button>
+            </ReportExportMenu>
             <Button
               onClick={() => setSettingsOpen(true)}
               variant="outline"
@@ -4504,22 +4508,23 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                 dateRange={dateRange}
                 onDateRangeChange={setDateRange}
               />
-              <Button
-                onClick={handleExportPdf}
-                disabled={isGeneratingPdf}
-                variant="outline"
-                size="sm"
-                className="h-7 md:h-9 px-2 md:px-3 bg-white/90 dark:bg-foreground/50 border-gray-200 rounded-full text-xs md:text-sm font-medium text-gray-800 dark:text-gray-700 hover:bg-fgb-secondary hover:text-foreground"
-              >
-                {isGeneratingPdf ? (
-                  <Loader2 className="w-3.5 h-3.5 md:w-4 md:h-4 animate-spin" />
-                ) : (
-                  <>
-                    <FileText className="w-3.5 h-3.5 md:w-4 md:h-4 md:mr-2" />
-                    <span className="hidden md:inline">{t('pd.export_pdf')}</span>
-                  </>
-                )}
-              </Button>
+              <ReportExportMenu onExport={handleExportPdf} disabled={isGeneratingPdf}>
+                <Button
+                  disabled={isGeneratingPdf}
+                  variant="outline"
+                  size="sm"
+                  className="h-7 md:h-9 px-2 md:px-3 bg-white/90 dark:bg-foreground/50 border-gray-200 rounded-full text-xs md:text-sm font-medium text-gray-800 dark:text-gray-700 hover:bg-fgb-secondary hover:text-foreground"
+                >
+                  {isGeneratingPdf ? (
+                    <Loader2 className="w-3.5 h-3.5 md:w-4 md:h-4 animate-spin" />
+                  ) : (
+                    <>
+                      <FileText className="w-3.5 h-3.5 md:w-4 md:h-4 md:mr-2" />
+                      <span className="hidden md:inline">{t('pd.export_pdf')}</span>
+                    </>
+                  )}
+                </Button>
+              </ReportExportMenu>
               {/* Settings Button */}
               <Button
                 onClick={() => setSettingsOpen(true)}

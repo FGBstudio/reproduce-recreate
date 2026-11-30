@@ -1,5 +1,6 @@
-/* Auto-generato dal report-reference.html approvato (27/11/2026). NON modificare a mano:
-   e il CSS di stampa del report, allineato all anteprima. */
+/* Allineato al report-reference.html approvato (30/11/2026): CSS del
+   reference VERBATIM, fonte di verita del layout. Modificare qui solo per
+   riallineare al reference. */
 export const REPORT_CSS = String.raw`@import url('https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600;700&family=Gloock&display=swap');
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:#8a9a9a;font-family:Jost,sans-serif;color:#272727;font-size:8.6pt;line-height:1.38;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -56,57 +57,11 @@ table{width:100%;border-collapse:collapse}.st th{text-align:left;font-weight:600
 .chart.wide .ax{font-size:9.5px}
 .legend i.sq{border-radius:1px;width:3mm;height:2.2mm}
 .two.tight{gap:5mm;align-items:start}
-.dt td,.dt th{padding:.55mm 2mm;line-height:1.2}
-.dt td{font-size:8pt}
+.dt td,.dt th{padding:.9mm 2mm}
 .air th .u{font-size:5.6pt;letter-spacing:.04em;text-transform:none;color:#7FA39A}
 .mag{color:#8A1060;font-weight:600}
 .sd{display:inline-flex;align-items:center;gap:1.2mm;font-size:7.2pt}.sd i{width:1.5mm;height:1.5mm;border-radius:50%;display:inline-block}
 .sd.on{color:#11624F}.sd.on i{background:#2BB582}.sd.off{color:#9A5B05}.sd.off i{background:#E0A526}.sd.fu{color:#B5C2BD}
 .inv .ic a{color:inherit;text-decoration:none}
 .bh .pill{margin-top:.5mm}
-.st td{vertical-align:top}.inv{margin-bottom:3.5mm}
-
-/* Fix: badge/pill allineati verticalmente col testo della cella; numeri
-   tabulari cosi la "/" e i valori (es. 34.8 / 28.8) restano incolonnati e
-   non vanno mai a capo. */
-.pill,.cpill,.sd{vertical-align:middle;line-height:1;white-space:nowrap}
-.tbl td{vertical-align:middle}
-.tbl td.r{white-space:nowrap;font-variant-numeric:tabular-nums}
-.kv,.st td{font-variant-numeric:tabular-nums}
-
-/* Stampa migliore: forza SEMPRE i colori di sfondo (copertina, badge,
-   evidenziazioni) anche se "Background graphics" e disattivo; niente pagina
-   bianca finale. */
-@media print{
-  *{-webkit-print-color-adjust:exact !important;print-color-adjust:exact !important}
-  html,body{background:#fff}
-  .page{margin:0;box-shadow:none;page-break-after:always;break-after:page}
-  .page:last-child{page-break-after:auto;break-after:auto}
-}
-
-/* @page a livello principale (non annidato): forza A4 senza margini, cosi
-   copertina/header arrivano ai bordi (full-bleed). */
-@page{size:A4;margin:0}
-
-/* Stampa robusta: ogni pagina ESATTAMENTE A4 (210x297mm), sforo ritagliato,
-   zero margini. Blocca lo "spill" su pagina extra e il riscalamento. */
-@media print{
-  html,body{width:210mm !important;min-height:0 !important;margin:0 !important;padding:0 !important;background:#fff !important}
-  .page{width:210mm !important;height:297mm !important;min-height:0 !important;max-height:297mm !important;overflow:hidden !important;margin:0 !important;box-shadow:none !important;box-sizing:border-box !important;page-break-after:always;break-after:page}
-  .page:last-child{page-break-after:auto !important;break-after:auto !important}
-}
-
-/* Header/footer NON si comprimono mai: su pagine dense (es. pag. Water+Allarmi)
-   il flex schiacciava .ph e la banda teal collassava, col titolo sezione
-   sovrapposto alle stelle. main assorbe lo spazio e ritaglia l'eventuale extra. */
-.page>main{min-height:0}
-.ph,.pf{flex-shrink:0}
-
-/* Pagina densa (Water + Allarmi + Note): spaziatura ridotta per stare in un
-   A4 senza comprimere header/footer ne' tagliare il contenuto in fondo. */
-.page.tight .sec{margin:0.6mm 0 2.2mm}
-.page.tight .box{margin-bottom:2.2mm}
-.page.tight .inv{padding:2.6mm 4mm;margin:1.4mm 0 2.2mm}
-.page.tight .tbl td,.page.tight .tbl th{padding:0.8mm 2mm}
-.page.tight h3{margin:2mm 0 1.4mm}
-.page.tight .disc{margin-top:1.4mm}`;
+.st td{vertical-align:top}.inv{margin-bottom:3.5mm}`;

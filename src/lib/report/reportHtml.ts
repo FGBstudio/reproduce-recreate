@@ -287,7 +287,7 @@ export function buildReportHtml(input: ReportHtmlInput): string {
 <div class="gen">Generated on ${pad(nowDay)}/${pad(M)}/${Y} at ${pad(nowHour)}:00 · monitoring@fgb-studio.com</div></div></section>`;
 
   // PAGE 2 — Period summary
-  html += `<section class="page tight">${header()}<main>
+  html += `<section class="page">${header()}<main>
 <div class="sec"><span class="sn">1</span><h2>Period summary</h2><p>Key figures for the reporting period.</p></div>
 <div class="box"><div class="bh"><div><div class="bt">Site details</div></div></div><div class="bb"><table class="st">
 <tr><th>Site</th><td>${esc(site.name)}</td><th>Period</th><td>01/${pad(M)}–${pad(nowDay)}/${pad(M)}/${Y}${partial ? ` · month to date, ${nowDay} of ${lastDay} days` : ""}</td></tr>
@@ -314,7 +314,7 @@ ${kpi("Avg TVOC", nf(aAvg("iaq.voc"), 0), "ppb", `max ${nf(aMax("iaq.voc"), 0)}`
 
   // PAGE 3 — Energy
   const half = Math.ceil(lastDay / 2);
-  html += `<section class="page tight">${header()}<main>
+  html += `<section class="page">${header()}<main>
 <div class="sec"><span class="sn">2</span><h2>Energy</h2><p>Daily consumption, site local time.</p></div>
 <div class="box"><div class="bh"><div><div class="bt">Daily consumption</div><div class="bs">kWh · main meter</div></div><span class="tag">Daily</span></div><div class="bb">
 ${barChart(energy, { fillFn: b => b.inProgress ? "url(#he)" : b.weekend ? "#9FE0C3" : "#11624F", avgLabel: "weekday avg", dec: 0, hatchId: "he", hatchCol: "#11624F" })}
@@ -335,7 +335,7 @@ ${energyCol(energy.slice(half), true)}
   const co2Series: Day[] = air["iaq.co2"].map(b => ({ ...b, v: b.avg }));
   const co2Fill = (b: Day) => b.inProgress ? "url(#hc)" : (!b.future && !b.empty && b.max != null && b.max > 1000) ? "#8A1060" : "#9FE0C3";
   const tRes = bandResult(tIn), hRes = bandResult(hIn), cRes = bandResult(cIn);
-  html += `<section class="page tight">${header()}<main>
+  html += `<section class="page">${header()}<main>
 <div class="sec"><span class="sn">3</span><h2>Air quality &amp; comfort</h2><p>Daily values from the indoor air quality sensors.</p></div>
 <div class="box"><div class="bh"><div><div class="bt">CO₂</div><div class="bs">ppm · bar = daily mean; colour = whether the daily peak exceeded the threshold</div></div><span class="tag">Daily</span></div><div class="bb">
 ${barChart(co2Series, { fillFn: co2Fill, threshold: 1000, thresholdLabel: "1,000 ppm", dec: 0, hatchId: "hc", hatchCol: "#9FE0C3" })}
@@ -355,7 +355,7 @@ ${lineChart(air["env.humidity"], { targetMin: 40, targetMax: 60, dec: 0 })}
 </main>${foot(4)}</section>`;
 
   // PAGE 5 — Air quality daily values
-  html += `<section class="page tight">${header()}<main>
+  html += `<section class="page">${header()}<main>
 <div class="sec"><span class="sn">3</span><h2>Air quality — daily values</h2><p>Daily mean per parameter, occupied and non-occupied hours.</p></div>
 <div class="box"><div class="bb">${airTable()}
 <p class="note"><span class="mag">Highlighted</span>: the parameter exceeded its threshold at least once that day (the value shown is the daily mean).</p></div></div>
@@ -364,7 +364,7 @@ ${lineChart(air["env.humidity"], { targetMin: 40, targetMax: 60, dec: 0 })}
   // PAGE 6 — Water + Alarms + Methodology (pagina densa: classe "tight" per
   // stare in un A4 senza comprimere l'header ne' tagliare il contenuto)
   const waterSubject = encodeURIComponent(`Water monitoring - ${site.name}`);
-  html += `<section class="page tight">${header()}<main>
+  html += `<section class="page">${header()}<main>
 <div class="sec"><span class="sn">4</span><h2>Water</h2><p>Water consumption, leaks and water quality.</p></div>
 <div class="box"><div class="bh"><div><div class="bt">Water monitoring status</div></div><span class="pill na"><i></i>Not monitored</span></div><div class="bb"><table class="tbl">
 <tr><th>Parameter</th><th>Status</th></tr>
@@ -406,25 +406,42 @@ export async function downloadReportPdf(input: ReportHtmlInput, filename = "FGB 
     const doc = iframe.contentDocument;
     if (!doc) return false;
     doc.open();
-    doc.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"></head><body>${inner}</body></html>`);
+    // Lock di stampa FORZATO su schermo: html2canvas cattura lo stato "screen",
+    // dove .page e' min-height:297mm (cresce se il contenuto e' alto) e il footer
+    // e' assoluto -> immagini di altezza variabile, stirate nell'A4 = proporzioni
+    // sbagliate. Qui replichiamo le regole @media print (pagina flex bloccata a
+    // 297mm, footer statico) cosi' ogni .page e' A4 ESATTO prima della cattura.
+    const LOCK = `.page{display:flex!important;flex-direction:column!important;width:210mm!important;height:297mm!important;min-height:297mm!important;max-height:297mm!important;margin:0!important;overflow:hidden!important;box-shadow:none!important}.page>main{flex:1 1 auto!important;min-height:0!important;padding-top:5mm!important}.ph,.pf{flex-shrink:0!important}.pf{position:static!important;margin:4mm 15mm 8mm!important}body{background:#fff!important;margin:0!important}`;
+    doc.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><style>${LOCK}</style></head><body>${inner}</body></html>`);
     doc.close();
 
     const [{ default: html2canvas }, jspdf] = await Promise.all([import("html2canvas"), import("jspdf")]);
     const JsPDF = (jspdf as { jsPDF: typeof import("jspdf").jsPDF }).jsPDF;
 
-    // attendi font (Jost/Gloock via Google Fonts) e immagini (logo)
-    try { await (doc as Document & { fonts?: FontFaceSet }).fonts?.ready; } catch { /* no FontFaceSet */ }
+    // Font Jost/Gloock caricati PRIMA della cattura: con il fallback il testo e'
+    // piu' alto e il contenuto sfora (header compresso). Carica esplicitamente.
+    const fonts = (doc as Document & { fonts?: FontFaceSet }).fonts;
+    try {
+      if (fonts) {
+        await Promise.all([
+          fonts.load("400 8.6pt Jost"), fonts.load("500 8.6pt Jost"),
+          fonts.load("600 15pt Jost"), fonts.load("700 38pt Jost"),
+          fonts.load("400 20pt Gloock"),
+        ]);
+        await fonts.ready;
+      }
+    } catch { /* no FontFaceSet */ }
     const imgs = Array.from(doc.querySelectorAll("img"));
     await Promise.all(imgs.map(im => im.complete ? Promise.resolve() : new Promise<void>(r => { im.onload = () => r(); im.onerror = () => r(); })));
-    await new Promise(r => setTimeout(r, 200));
+    await new Promise(r => setTimeout(r, 250));
 
     const pages = Array.from(doc.querySelectorAll<HTMLElement>(".page"));
     if (!pages.length) return false;
     const pdf = new JsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
     for (let i = 0; i < pages.length; i++) {
-      const canvas = await html2canvas(pages[i], { scale: 3, backgroundColor: "#ffffff", useCORS: true, logging: false });
+      const canvas = await html2canvas(pages[i], { scale: 3, backgroundColor: "#ffffff", useCORS: true, logging: false, windowWidth: pages[i].offsetWidth, windowHeight: pages[i].offsetHeight });
       if (i > 0) pdf.addPage();
-      pdf.addImage(canvas.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, 210, 297);
+      pdf.addImage(canvas.toDataURL("image/jpeg", 0.96), "JPEG", 0, 0, 210, 297);
     }
     pdf.save(filename);
     return true;
