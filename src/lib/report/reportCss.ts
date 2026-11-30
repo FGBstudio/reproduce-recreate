@@ -56,7 +56,8 @@ table{width:100%;border-collapse:collapse}.st th{text-align:left;font-weight:600
 .chart.wide .ax{font-size:9.5px}
 .legend i.sq{border-radius:1px;width:3mm;height:2.2mm}
 .two.tight{gap:5mm;align-items:start}
-.dt td,.dt th{padding:.9mm 2mm}
+.dt td,.dt th{padding:.55mm 2mm;line-height:1.2}
+.dt td{font-size:8pt}
 .air th .u{font-size:5.6pt;letter-spacing:.04em;text-transform:none;color:#7FA39A}
 .mag{color:#8A1060;font-weight:600}
 .sd{display:inline-flex;align-items:center;gap:1.2mm;font-size:7.2pt}.sd i{width:1.5mm;height:1.5mm;border-radius:50%;display:inline-block}
@@ -93,4 +94,19 @@ table{width:100%;border-collapse:collapse}.st th{text-align:left;font-weight:600
   html,body{width:210mm !important;min-height:0 !important;margin:0 !important;padding:0 !important;background:#fff !important}
   .page{width:210mm !important;height:297mm !important;min-height:0 !important;max-height:297mm !important;overflow:hidden !important;margin:0 !important;box-shadow:none !important;box-sizing:border-box !important;page-break-after:always;break-after:page}
   .page:last-child{page-break-after:auto !important;break-after:auto !important}
-}`;
+}
+
+/* Header/footer NON si comprimono mai: su pagine dense (es. pag. Water+Allarmi)
+   il flex schiacciava .ph e la banda teal collassava, col titolo sezione
+   sovrapposto alle stelle. main assorbe lo spazio e ritaglia l'eventuale extra. */
+.page>main{min-height:0}
+.ph,.pf{flex-shrink:0}
+
+/* Pagina densa (Water + Allarmi + Note): spaziatura ridotta per stare in un
+   A4 senza comprimere header/footer ne' tagliare il contenuto in fondo. */
+.page.tight .sec{margin:0.6mm 0 2.2mm}
+.page.tight .box{margin-bottom:2.2mm}
+.page.tight .inv{padding:2.6mm 4mm;margin:1.4mm 0 2.2mm}
+.page.tight .tbl td,.page.tight .tbl th{padding:0.8mm 2mm}
+.page.tight h3{margin:2mm 0 1.4mm}
+.page.tight .disc{margin-top:1.4mm}`;

@@ -287,7 +287,7 @@ export function buildReportHtml(input: ReportHtmlInput): string {
 <div class="gen">Generated on ${pad(nowDay)}/${pad(M)}/${Y} at ${pad(nowHour)}:00 · monitoring@fgb-studio.com</div></div></section>`;
 
   // PAGE 2 — Period summary
-  html += `<section class="page">${header()}<main>
+  html += `<section class="page tight">${header()}<main>
 <div class="sec"><span class="sn">1</span><h2>Period summary</h2><p>Key figures for the reporting period.</p></div>
 <div class="box"><div class="bh"><div><div class="bt">Site details</div></div></div><div class="bb"><table class="st">
 <tr><th>Site</th><td>${esc(site.name)}</td><th>Period</th><td>01/${pad(M)}–${pad(nowDay)}/${pad(M)}/${Y}${partial ? ` · month to date, ${nowDay} of ${lastDay} days` : ""}</td></tr>
@@ -314,7 +314,7 @@ ${kpi("Avg TVOC", nf(aAvg("iaq.voc"), 0), "ppb", `max ${nf(aMax("iaq.voc"), 0)}`
 
   // PAGE 3 — Energy
   const half = Math.ceil(lastDay / 2);
-  html += `<section class="page">${header()}<main>
+  html += `<section class="page tight">${header()}<main>
 <div class="sec"><span class="sn">2</span><h2>Energy</h2><p>Daily consumption, site local time.</p></div>
 <div class="box"><div class="bh"><div><div class="bt">Daily consumption</div><div class="bs">kWh · main meter</div></div><span class="tag">Daily</span></div><div class="bb">
 ${barChart(energy, { fillFn: b => b.inProgress ? "url(#he)" : b.weekend ? "#9FE0C3" : "#11624F", avgLabel: "weekday avg", dec: 0, hatchId: "he", hatchCol: "#11624F" })}
@@ -335,7 +335,7 @@ ${energyCol(energy.slice(half), true)}
   const co2Series: Day[] = air["iaq.co2"].map(b => ({ ...b, v: b.avg }));
   const co2Fill = (b: Day) => b.inProgress ? "url(#hc)" : (!b.future && !b.empty && b.max != null && b.max > 1000) ? "#8A1060" : "#9FE0C3";
   const tRes = bandResult(tIn), hRes = bandResult(hIn), cRes = bandResult(cIn);
-  html += `<section class="page">${header()}<main>
+  html += `<section class="page tight">${header()}<main>
 <div class="sec"><span class="sn">3</span><h2>Air quality &amp; comfort</h2><p>Daily values from the indoor air quality sensors.</p></div>
 <div class="box"><div class="bh"><div><div class="bt">CO₂</div><div class="bs">ppm · bar = daily mean; colour = whether the daily peak exceeded the threshold</div></div><span class="tag">Daily</span></div><div class="bb">
 ${barChart(co2Series, { fillFn: co2Fill, threshold: 1000, thresholdLabel: "1,000 ppm", dec: 0, hatchId: "hc", hatchCol: "#9FE0C3" })}
@@ -355,15 +355,16 @@ ${lineChart(air["env.humidity"], { targetMin: 40, targetMax: 60, dec: 0 })}
 </main>${foot(4)}</section>`;
 
   // PAGE 5 — Air quality daily values
-  html += `<section class="page">${header()}<main>
+  html += `<section class="page tight">${header()}<main>
 <div class="sec"><span class="sn">3</span><h2>Air quality — daily values</h2><p>Daily mean per parameter, occupied and non-occupied hours.</p></div>
 <div class="box"><div class="bb">${airTable()}
 <p class="note"><span class="mag">Highlighted</span>: the parameter exceeded its threshold at least once that day (the value shown is the daily mean).</p></div></div>
 </main>${foot(5)}</section>`;
 
-  // PAGE 6 — Water + Alarms + Methodology
+  // PAGE 6 — Water + Alarms + Methodology (pagina densa: classe "tight" per
+  // stare in un A4 senza comprimere l'header ne' tagliare il contenuto)
   const waterSubject = encodeURIComponent(`Water monitoring - ${site.name}`);
-  html += `<section class="page">${header()}<main>
+  html += `<section class="page tight">${header()}<main>
 <div class="sec"><span class="sn">4</span><h2>Water</h2><p>Water consumption, leaks and water quality.</p></div>
 <div class="box"><div class="bh"><div><div class="bt">Water monitoring status</div></div><span class="pill na"><i></i>Not monitored</span></div><div class="bb"><table class="tbl">
 <tr><th>Parameter</th><th>Status</th></tr>
