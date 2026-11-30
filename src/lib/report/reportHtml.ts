@@ -139,21 +139,24 @@ function coverStars(): string {
 }
 const headStars = () => `<svg class="hstars" viewBox="0 0 140 50">${starPath(22, 26, 19, "#1A8A8C")}${starPath(50, 18, 15, "#F3C6CF")}${starPath(74, 30, 17, "#96103F")}${starPath(98, 16, 14, "#FFFFFF")}${starPath(120, 30, 12, null, "#C5DEDE")}</svg>`;
 
-function scaleBar(score: number, onWhite: boolean): string {
+function scaleBar(score: number | null, onWhite: boolean): string {
   const segs: [string, number, number, string][] = [["E", 0, 40, "#C6162A"], ["D", 40, 55, "#E06C2A"], ["C", 55, 70, "#E0A526"], ["B", 70, 85, "#2BB582"], ["A", 85, 100, "#11624F"]];
   const bx = (v: number) => 11 + (v / 100) * 498;
   let s = `<svg class="ibar" viewBox="0 0 520 66">`;
   segs.forEach(([l, a, b, c]) => {
-    const active = score >= a && score < (b === 100 ? 101 : b);
+    const active = score != null && score >= a && score < (b === 100 ? 101 : b);
     const x = bx(a).toFixed(1), w = (bx(b) - bx(a)).toFixed(1);
     const fill = onWhite ? c : "#FFFFFF", op = active ? 1 : onWhite ? 0.22 : 0.16;
     const txt = active ? (onWhite ? "#fff" : "#0A6367") : onWhite ? c : "#FFFFFF";
     s += `<rect x="${x}" y="30" width="${w}" height="16" rx="3" fill="${fill}" fill-opacity="${op}"/><text x="${(bx(a) + (bx(b) - bx(a)) / 2).toFixed(1)}" y="42" text-anchor="middle" class="sl" fill="${txt}">${l}</text><text x="${x}" y="62" class="sn2" fill="${onWhite ? "#7F7F7F" : "#C5DEDE"}" text-anchor="middle">${a}</text>`;
   });
   s += `<text x="510" y="62" class="sn2" fill="${onWhite ? "#7F7F7F" : "#C5DEDE"}" text-anchor="end">100</text>`;
-  const mx = bx(score);
-  s += `<path d="M${(mx - 7).toFixed(1)},12 L${(mx + 7).toFixed(1)},12 L${mx.toFixed(1)},26 Z" fill="${onWhite ? "#272727" : "#fff"}"/><text x="${mx.toFixed(1)}" y="9" text-anchor="middle" class="mk" fill="${onWhite ? "#272727" : "#fff"}">${score}</text></svg>`;
-  return s;
+  // marker (freccia + punteggio) solo se il punteggio e' valutabile
+  if (score != null) {
+    const mx = bx(score);
+    s += `<path d="M${(mx - 7).toFixed(1)},12 L${(mx + 7).toFixed(1)},12 L${mx.toFixed(1)},26 Z" fill="${onWhite ? "#272727" : "#fff"}"/><text x="${mx.toFixed(1)}" y="9" text-anchor="middle" class="mk" fill="${onWhite ? "#272727" : "#fff"}">${score}</text>`;
+  }
+  return s + `</svg>`;
 }
 
 const statusCell = (b: Day) => b.future ? `<span class="sd fu">Future</span>` : b.empty ? `<span class="sd off"><i></i>Offline</span>` : `<span class="sd on"><i></i>Online</span>`;
@@ -204,9 +207,20 @@ export function buildReportHtml(input: ReportHtmlInput): string {
 
   const bv = (m: string, k: keyof ReportBand) => Number(input.band[m]?.[k] ?? 0);
   const tIn = bv("env.temperature", "in_band"), hIn = bv("env.humidity", "in_band"), cIn = bv("iaq.co2", "in_band");
+  // Comfort valutabile SOLO se il sito ha davvero dati di qualita' dell'aria nel
+  // periodo: altrimenti band=0 darebbe un falso "0 / E · Critical" su siti che
+  // semplicemente non monitorano l'aria. In quel caso Comfort = "not rated" e,
+  // dato che Energy/Water non sono ancora valutati, l'indice intero e' "not rated".
+  const hasComfort = aAvg("env.temperature") != null || aAvg("env.humidity") != null || aAvg("iaq.co2") != null;
   const comfort = Math.round(0.35 * tIn + 0.25 * hIn + 0.4 * cIn);
-  const idx = comfort;
-  const [iCls, iJud] = classOf(idx);
+  const idx: number | null = hasComfort ? comfort : null;
+  const idxTxt = idx == null ? "—" : String(idx);
+  const idxCls = idx == null ? "—" : classOf(idx)[0];
+  const idxJud = idx == null ? "not rated" : classOf(idx)[1];
+  const idxPill = idx == null ? "na" : pillClass(idx);
+  const comfortTxt = hasComfort ? String(comfort) : "—";
+  const comfortClsJud = hasComfort ? `${classOf(comfort)[0]} · ${classOf(comfort)[1]}` : "not monitored";
+  const comfortPill = hasComfort ? pillClass(comfort) : "na";
 
   // allarmi
   const THR: Record<string, { w: number; c?: number; u: string; lab: string }> = {
@@ -268,7 +282,7 @@ export function buildReportHtml(input: ReportHtmlInput): string {
   const nameU = site.name.toUpperCase();
   const foot = (n: number) => `<footer class="pf"><span>${esc(nameU)} · MONITORING REPORT · ${periodLabel.toUpperCase()}</span><span>${n} / 6</span></footer>`;
   const header = () => `<header class="ph">${headStars()}<div class="pht"><b>${esc(nameU)}</b><br><span>Monitoring report · ${periodLabel}</span></div><img class="phl" src="${logo}"></header>`;
-  const idxNote = `A ≥ 85 · B 70–84 · C 55–69 · D 40–54 · E &lt; 40. Categories that cannot be rated are excluded and their weight is redistributed: this index currently reflects Comfort only, until an energy target is set.`;
+  const idxNote = `A ≥ 85 · B 70–84 · C 55–69 · D 40–54 · E &lt; 40. Categories that cannot be rated are excluded and their weight is redistributed: ${hasComfort ? "this index currently reflects Comfort only, until an energy target is set." : "no category can be rated for this site yet (air quality not monitored, energy target not set, water not monitored)."}`;
   const addr = esc(site.address || "—");
   const curr = site.currency || "EUR";
 
@@ -280,8 +294,8 @@ export function buildReportHtml(input: ReportHtmlInput): string {
 <div class="addr">${addr}</div>
 <div class="per">${periodLabel}${partial ? "<span>month to date</span>" : ""}</div>
 <div class="rng">01/${pad(M)}/${Y} 00:00 – ${pad(nowDay)}/${pad(M)}/${Y} ${pad(nowHour)}:00 · ${esc(site.timezone)}</div>
-<div class="cidx"><div class="cil">FGB Site Index</div><div class="civ">${idx}<span>/ 100</span><em>${iCls} · ${iJud}</em></div>${scaleBar(idx, false)}
-<div class="cis">Comfort &amp; air quality ${comfort} (${classOf(comfort)[0]}) · Energy — (target not yet set) · Water — (not monitored)</div></div></div>
+<div class="cidx"><div class="cil">FGB Site Index</div><div class="civ">${idxTxt}<span>/ 100</span><em>${idxCls} · ${idxJud}</em></div>${scaleBar(idx, false)}
+<div class="cis">Comfort &amp; air quality ${hasComfort ? `${comfort} (${classOf(comfort)[0]})` : "— (not monitored)"} · Energy — (target not yet set) · Water — (not monitored)</div></div></div>
 <div class="cfoot"><img src="${logo}"><div class="web">FGB-studio.com</div>
 <div class="cities">AIX-EN-PROVENCE | AMSTERDAM | DUBAI | LOANO | LONDON | MIAMI | MILAN | NEW YORK | PARIS | ROME | SHANGHAI | SINGAPORE | TOKYO</div>
 <div class="gen">Generated on ${pad(nowDay)}/${pad(M)}/${Y} at ${pad(nowHour)}:00 · monitoring@fgb-studio.com</div></div></section>`;
@@ -294,9 +308,9 @@ export function buildReportHtml(input: ReportHtmlInput): string {
 <tr><th>Floor area</th><td>${area ? nf(area) + " m²" : "—"}</td><th>Report type</th><td>Monthly · daily values</td></tr>
 <tr><th>Time zone</th><td>${esc(site.timezone)}</td><th>Energy price</th><td>${nf(price, 2)} ${esc(curr)}/kWh</td></tr></table></div></div>
 <div class="box"><div class="bh"><div><div class="bt">FGB Site Index</div><div class="bs">A–E scale, 0–100 · provisional</div></div></div><div class="bb">
-<div style="display:flex;align-items:center;gap:4mm"><div style="font-size:28pt;font-weight:400;color:#11624F">${idx}<span style="font-size:9pt;color:#7F7F7F">/ 100</span></div><span class="pill ${pillClass(idx)}"><i></i>${iCls} · ${iJud}</span><div style="flex:1">${scaleBar(idx, true)}</div></div>
+<div style="display:flex;align-items:center;gap:4mm"><div style="font-size:28pt;font-weight:400;color:#11624F">${idxTxt}<span style="font-size:9pt;color:#7F7F7F">/ 100</span></div><span class="pill ${idxPill}"><i></i>${idxCls} · ${idxJud}</span><div style="flex:1">${scaleBar(idx, true)}</div></div>
 <table class="tbl"><tr><th style="width:26%">Category</th><th style="width:8%">Weight</th><th>Indicators</th><th class="r" style="width:10%">Score</th><th style="width:12%">Class</th></tr>
-<tr><td>Comfort &amp; air quality</td><td>40 %</td><td>time in band: temperature ${tIn}% · humidity ${hIn}% · CO₂ ${cIn}%</td><td class="r"><b>${comfort}</b></td><td><span class="pill ${pillClass(comfort)}"><i></i>${classOf(comfort)[0]} · ${classOf(comfort)[1]}</span></td></tr>
+<tr${hasComfort ? "" : ' class="mut"'}><td>Comfort &amp; air quality</td><td>40 %</td><td>${hasComfort ? `time in band: temperature ${tIn}% · humidity ${hIn}% · CO₂ ${cIn}%` : "air quality not monitored for this site"}</td><td class="r"><b>${comfortTxt}</b></td><td><span class="pill ${comfortPill}"><i></i>${comfortClsJud}</span></td></tr>
 <tr class="mut"><td>Energy</td><td>40 %</td><td>intensity ${nf(intensity, 2)} kWh/m² · <b>target not yet set</b></td><td class="r">—</td><td><span class="pill na"><i></i>not rated</span></td></tr>
 <tr class="mut"><td>Water</td><td>20 %</td><td>meter installed, no data transmitted</td><td class="r">—</td><td><span class="pill na"><i></i>not monitored</span></td></tr></table>
 <p class="note">${idxNote}</p></div></div>
