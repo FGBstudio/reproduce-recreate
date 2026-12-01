@@ -230,6 +230,8 @@ const translations: Record<string, Record<Language, string>> = {
   'pd.export_pdf': { en: 'Export PDF', it: 'Esporta PDF', fr: 'Exporter PDF', es: 'Exportar PDF', zh: '导出 PDF' },
   'pd.project_settings': { en: 'Project Settings', it: 'Impostazioni Progetto', fr: 'Paramètres du projet', es: 'Configurazione del progetto', zh: '项目设置' },
   'pd.back': { en: 'Back', it: 'Indietro', fr: 'Retour', es: 'Volver', zh: '返回' },
+  'pd.removed_title': { en: 'Project removed', it: 'Progetto rimosso', fr: 'Projet supprimé', es: 'Proyecto eliminado', zh: '项目已移除' },
+  'pd.removed_body': { en: 'This project has been removed and is no longer monitored.', it: 'Questo progetto è stato rimosso e non è più monitorato.', fr: 'Ce projet a été supprimé et n’est plus surveillé.', es: 'Este proyecto ha sido eliminado y ya no se monitorea.', zh: '该项目已被移除，不再进行监测。' },
   'pd.energy_over_time': { en: 'Energy consumption over time', it: 'Consumo energetico nel tempo', fr: "Consommation d'énergie dans le temps", es: 'Consumo energético en el tiempo', zh: '能耗趋势' },
   'pd.daily_energy_kwh': { en: 'Daily Energy (kWh)', it: 'Energia Giornaliera (kWh)', fr: 'Énergie journalière (kWh)', es: 'Energía diaria (kWh)', zh: '每日能耗 (kWh)' },
   'pd.avg_power_kw': { en: 'Average Power (kW)', it: 'Potenza Media (kW)', fr: 'Puissance moyenne (kW)', es: 'Potencia media (kW)', zh: '平均功率 (kW)' },

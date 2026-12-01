@@ -9,6 +9,8 @@ import MapView from "@/components/dashboard/MapView";
 // prima apertura di un sito.
 const ProjectDetail = lazy(() => import("@/components/dashboard/ProjectDetail"));
 import MobileBurgerMenu from "@/components/dashboard/MobileBurgerMenu";
+import ProjectRemovedNotice from "@/components/dashboard/ProjectRemovedNotice";
+import { isRemovedSiteName } from "@/lib/utils";
 import WrappedPlayer from "@/components/wrapped/WrappedPlayer";
 import PostLoginOnboarding from "@/components/onboarding/PostLoginOnboarding";
 import { readIntroMode } from "@/lib/intro/config";
@@ -340,13 +342,19 @@ const Index = () => {
       {/* Project Detail Modal (lazy: fallback nullo, la mappa resta visibile
           per la frazione di secondo del primo caricamento del chunk) */}
       {selectedProject && (
-        <Suspense fallback={null}>
-          <ProjectDetail
-            project={selectedProject}
-            onClose={handleCloseProject}
-            initialDashboard={initialSection as any}
-          />
-        </Suspense>
+        isRemovedSiteName(selectedProject.name) ? (
+          // Sito marcato rimosso/dismesso: avviso dedicato, niente dashboard
+          // (si evitano anche tutti i fetch dati di ProjectDetail).
+          <ProjectRemovedNotice project={selectedProject} onClose={handleCloseProject} />
+        ) : (
+          <Suspense fallback={null}>
+            <ProjectDetail
+              project={selectedProject}
+              onClose={handleCloseProject}
+              initialDashboard={initialSection as any}
+            />
+          </Suspense>
+        )
       )}
 
       {/* FGB Weekly Wrapped — fullscreen overlay player */}
