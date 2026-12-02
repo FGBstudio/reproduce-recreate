@@ -119,13 +119,15 @@ const Index = () => {
         break;
       
       case 'ADMIN_BRAND':
-        // Set brand filter to user's assigned brand
+        // Brand dell'utente come vista iniziale (Client Overview). setSelectedBrand
+        // va fatto SEMPRE: e' lo scope autorevole della membership. Gatearlo su
+        // brands.find lasciava l'utente-brand sulla RegionOverlay quando la lista
+        // brands non era ancora pronta (o l'holding non e' accessibile). L'holding
+        // e' solo per i filtri: derivato se disponibile, ma non blocca l'overlay.
         if (brandId) {
+          setSelectedBrand(brandId);
           const brand = brands.find(b => b.id === brandId);
-          if (brand) {
-            setSelectedHolding(brand.holdingId);
-            setSelectedBrand(brandId);
-          }
+          if (brand?.holdingId) setSelectedHolding(brand.holdingId);
         }
         break;
       
