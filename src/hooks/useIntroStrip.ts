@@ -40,10 +40,6 @@ export function useIntroStrip() {
       if (certErr) throw certErr;
 
       const now = Date.now();
-      const siteSet = new Set<string>();
-      const energySites = new Set<string>();
-      const airSites = new Set<string>();
-      const pipelineSites = new Set<string>();
       let achieved = 0, platinum = 0, gold = 0, inProgress = 0, potential = 0;
       let latestAward: IntroStripData['latestAward'] = null;
       let lastTs = 0;
@@ -59,16 +55,11 @@ export function useIntroStrip() {
       for (const r of (certRows || []) as CertRow[]) {
         const state = classifyCertState(r.status);
         if (!state || !r.cert_type) continue;
-        siteSet.add(r.site_id);
-        const isMonitoring = NOT_BUILDING.has(r.cert_type) || r.has_energy_monitoring || r.has_iaq_monitoring;
-        if (r.cert_type === 'Energy' || r.has_energy_monitoring) {
-          if (state === 'achieved') energySites.add(r.site_id); else pipelineSites.add(r.site_id);
-        }
-        if (r.cert_type === 'Air' || r.has_iaq_monitoring) {
-          if (state === 'achieved') airSites.add(r.site_id); else pipelineSites.add(r.site_id);
-        }
+        // Portfolio energy/air/pipeline: calcolato sotto da sites.monitoring_types
+        // (fonte autorevole), NON dalle certificazioni — incomplete per il
+        // monitoraggio (es. Fendi: 29 siti aria ma 1 sola riga cert "Air") e i
+        // progetti di monitoraggio non sono mai in stato "achieved".
         if (NOT_BUILDING.has(r.cert_type)) continue; // il resto conta solo gli schemi edificio
-        void isMonitoring;
 
         if (state === 'achieved') {
           achieved++;
@@ -138,9 +129,21 @@ export function useIntroStrip() {
         }
       } catch { energy = null; /* card nascosta, mai un numero inventato */ }
 
+      /* ── portafoglio: conteggi dai monitoring_types dei siti (fonte autorevole;
+            le certificazioni non riflettono tutto il monitoraggio). Perimetro RLS. ── */
+      const { data: siteRows } = await supabase
+        .from('sites')
+        .select('id, monitoring_types')
+        .limit(5000);
+      const allSites = (siteRows || []) as { id: string; monitoring_types: string[] | null }[];
+      const hasType = (mt: string[] | null, re: RegExp) => Array.isArray(mt) && mt.some(t => re.test(t));
+      const energyN = allSites.filter(s => hasType(s.monitoring_types, /energy/i)).length;
+      const airN = allSites.filter(s => hasType(s.monitoring_types, /air/i)).length;
+      const pipelineN = allSites.filter(s => !hasType(s.monitoring_types, /energy/i) && !hasType(s.monitoring_types, /air/i)).length;
+
       return {
-        portfolio: siteSet.size > 0
-          ? { sites: siteSet.size, energy: energySites.size, air: airSites.size, pipeline: [...pipelineSites].filter(s => !energySites.has(s) && !airSites.has(s)).length }
+        portfolio: allSites.length > 0
+          ? { sites: allSites.length, energy: energyN, air: airN, pipeline: pipelineN }
           : null,
         certs: achieved > 0 || inProgress > 0 ? { achieved, platinum, gold, inProgress, potential } : null,
         latestAward,
