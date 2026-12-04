@@ -9,6 +9,7 @@ const BEARER_RE = /Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi;
 const API_KEY_PARAM_RE =
   /((?:apikey|api_key|access_token|refresh_token|token)=)([^&\s"']+)/gi;
 const SUPABASE_KEY_RE = /\bsb_(?:publishable|secret)_[A-Za-z0-9_-]+/g;
+const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 
 let initialized = false;
 
@@ -17,7 +18,8 @@ function scrubString(value: string): string {
     .replace(JWT_RE, "[Filtered JWT]")
     .replace(BEARER_RE, "Bearer [Filtered]")
     .replace(API_KEY_PARAM_RE, "$1[Filtered]")
-    .replace(SUPABASE_KEY_RE, "[Filtered Key]");
+    .replace(SUPABASE_KEY_RE, "[Filtered Key]")
+    .replace(EMAIL_RE, "[Filtered Email]");
 }
 
 function scrubUnknown(
