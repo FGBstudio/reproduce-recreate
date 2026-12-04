@@ -633,7 +633,7 @@ function getTableRoute(startDate: Date, endDate: Date): TableRouteConfig {
  * un .order() stabile; qui aggiungiamo solo il range. Page 1000, cap di
  * sicurezza a 200k righe.
  */
-async function fetchAllPaged<T = any>(
+export async function fetchAllPaged<T = any>(
   makeQuery: () => any,
   pageSize = 1000,
   maxRows = 200000,
@@ -1261,10 +1261,12 @@ export async function fetchEnergyLatestApi(params?: {
 export async function fetchSitesApi(): Promise<ApiSite[] | null> {
   if (!supabase) return null;
 
-  const { data, error } = await supabase
-    .from('sites')
-    .select('*')
-    .order('name');
+  // Paginato: PostgREST cappa a 1000 righe. Con 1400+ siti, una select secca
+  // ne restituiva solo i primi 1000 (per nome) e ~470 siti sparivano dal
+  // frontend -> perimetri vuoti/parziali negli overview (bug "dati solo APAC").
+  const { data, error } = await fetchAllPaged<ApiSite>(
+    () => supabase!.from('sites').select('*').order('name'),
+  );
 
   if (error) {
     console.error('Sites fetch error:', error);

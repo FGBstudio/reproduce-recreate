@@ -1,7 +1,7 @@
 import { createContext, useContext, useState, ReactNode, useCallback, useEffect } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
-import { queryKeys } from '@/lib/api';
+import { queryKeys, fetchAllPaged } from '@/lib/api';
 import {
   AdminHolding,
   AdminBrand,
@@ -132,8 +132,11 @@ export const AdminDataProvider = ({ children }: { children: ReactNode }) => {
       const [holdingsRes, brandsRes, sitesRes, certsRes, membershipsRes] = await Promise.all([
         supabase.from('holdings').select('*').order('name'),
         supabase.from('brands').select('*').order('name'),
-        supabase.from('sites').select('*').neq('id', INBOX_SITE_ID).order('name'),
-        supabase.from('certifications').select('site_id, cert_type'),
+        // Paginati: PostgREST cappa a 1000 righe. 1400+ siti e 1500+ certificazioni
+        // venivano troncati ai primi 1000 -> siti mancanti nel frontend e conteggi
+        // certificazioni incompleti.
+        fetchAllPaged(() => supabase!.from('sites').select('*').neq('id', INBOX_SITE_ID).order('name')),
+        fetchAllPaged(() => supabase!.from('certifications').select('site_id, cert_type').order('site_id')),
         supabase.from('user_memberships').select('*'),
       ]);
 
