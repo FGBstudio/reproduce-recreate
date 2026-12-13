@@ -160,6 +160,34 @@ function classify(status: string | null): CertState | null {
 /** Classificazione stato condivisa (usata anche dal rapporto FGB x cliente). */
 export const classifyCertState = classify;
 
+const STATE_RANK: Record<CertState, number> = { achieved: 0, in_progress: 1, pipeline: 2, potential: 3 };
+
+/**
+ * COUNTING RULE (owner, 14/12/2026): we count the ATTRIBUTES of a site, by
+ * type — never the rows of the projects table. A site with two LEED projects
+ * has ONE LEED certification; a site with LEED + energy meters + air monitors
+ * counts 1 certification, 1 energy monitoring and 1 air monitoring.
+ * This keeps one row per (site, scheme): the most advanced one, then the
+ * best level. Canceled rows (state null) are dropped.
+ */
+export function onePerSiteScheme<T>(
+  rows: T[],
+  key: (r: T) => { siteId: string; scheme: string | null; state: CertState | null; level: string | null },
+): T[] {
+  const best = new Map<string, { row: T; state: CertState; rank: number }>();
+  for (const row of rows) {
+    const k = key(row);
+    if (!k.state || !k.scheme) continue;
+    const id = `${k.siteId}|${k.scheme}`;
+    const rank = levelRank(k.scheme, k.level);
+    const prev = best.get(id);
+    if (!prev || STATE_RANK[k.state] < STATE_RANK[prev.state] || (k.state === prev.state && rank < prev.rank)) {
+      best.set(id, { row, state: k.state, rank });
+    }
+  }
+  return [...best.values()].map(b => b.row);
+}
+
 function levelRank(scheme: string, level: string | null): number {
   const order = LEVEL_ORDER[scheme];
   if (!order || !level) return 999;
@@ -281,7 +309,19 @@ export function useCertificationsOverview(
   });
 
   return useMemo(() => {
-    const rows = certs || [];
+    // One attribute per (site, scheme) — see onePerSiteScheme.
+    const rows = onePerSiteScheme(certs || [], r => ({ siteId: r.siteId, scheme: r.certType, state: r.state, level: r.certLevel }));
+    // Energy / Air are NOT certifications: a site has them when the devices
+    // are installed (online or offline is only its state). A project without
+    // devices is pipeline, and does not count as installed.
+    const installed = { energy: new Set<string>(), air: new Set<string>() };
+    filteredProjects.forEach(p => {
+      if (!p.siteId || !isValidUUID(p.siteId)) return;
+      const d = domainLive?.get(p.siteId);
+      if (d?.energy) installed.energy.add(p.siteId);
+      if (d?.air) installed.air.add(p.siteId);
+    });
+    const isCertification = (r: CertRow) => r.certType !== 'Energy' && r.certType !== 'Air';
     // Stato live per gli schemi monitoring: decidono i DEVICE del dominio.
     // Energy/Energy_Audit leggono il dominio energia, Air il dominio aria.
     const liveFor = (siteId: string, scheme: string): DomainLive => {
@@ -293,12 +333,12 @@ export function useCertificationsOverview(
     // ── KPI: every achieved row counts 1, expired ones included (owner's
     //    decision, 13/12/2026) — the same rule as the intro strip and the
     //    Client Overview panel, so the three screens show one number. ──
-    const achieved = rows.filter(r => r.state === 'achieved');
+    const certRows = rows.filter(isCertification);
     const kpis = {
-      active: achieved.length,
-      inProgress: rows.filter(r => r.state === 'in_progress').length,
-      expiringSoon: rows.filter(r => r.expiringSoon).length,
-      potential: rows.filter(r => r.state === 'potential').length,
+      active: certRows.filter(r => r.state === 'achieved').length,
+      inProgress: certRows.filter(r => r.state === 'in_progress').length,
+      expiringSoon: certRows.filter(r => r.expiringSoon).length,
+      potential: certRows.filter(r => r.state === 'potential').length,
     };
 
     // ── breakdown per schema, secondo il modello ──
@@ -308,11 +348,26 @@ export function useCertificationsOverview(
       byScheme.get(r.certType)!.push(r);
     });
 
+    // Installed monitoring exists even where no project was ever opened.
+    if (installed.energy.size > 0 && !byScheme.has('Energy')) byScheme.set('Energy', []);
+    if (installed.air.size > 0 && !byScheme.has('Air')) byScheme.set('Air', []);
+
     const schemes: SchemeSummary[] = Array.from(byScheme.entries()).map(([scheme, list]) => {
       const model = schemeModel(scheme);
       const base: SchemeSummary = { scheme, model, total: list.length, levels: [] };
 
-      if (model === 'monitoring') {
+      if (scheme === 'Energy' || scheme === 'Air') {
+        const set = scheme === 'Air' ? installed.air : installed.energy;
+        let online = 0, offline = 0, pipeline = 0, potential = 0;
+        set.forEach(id => { if (liveFor(id, scheme) === 'online') online++; else offline++; });
+        list.forEach(r => {
+          if (set.has(r.siteId)) return;
+          if (r.state === 'in_progress' || r.state === 'achieved') pipeline++;
+          else potential++;
+        });
+        base.total = online + offline; // installed sites
+        base.monitoring = { online, offline, pipeline, potential };
+      } else if (model === 'monitoring') {
         // Per Energy/Air lo status del progetto (perlopiu' da_configurare)
         // NON dice chi e' acceso: decidono i DEVICE del dominio.
         //   device presenti -> Online/Offline per freschezza (anche se non
@@ -371,6 +426,8 @@ export function useCertificationsOverview(
       if (!bySite.has(r.siteId)) bySite.set(r.siteId, []);
       bySite.get(r.siteId)!.push(r);
     });
+    // Sites with devices and no project at all still belong in the directory.
+    [...installed.energy, ...installed.air].forEach(id => { if (!bySite.has(id)) bySite.set(id, []); });
 
     const stateRank: Record<CertState, number> = { achieved: 0, in_progress: 1, pipeline: 2, potential: 3 };
     const withSort: Array<{ row: SiteCertRow; sortValue: number }> = Array.from(bySite.entries()).map(([siteId, list]) => {
@@ -411,7 +468,9 @@ export function useCertificationsOverview(
         }
       });
       const dom = dominantCert(list);
-      const section = sectionOf(dom, list);
+      const section: SectionKey = list.length === 0
+        ? (installed.energy.has(siteId) ? 'energy' : 'air')
+        : sectionOf(dom, list);
       const sectionLive = section === 'energy' ? liveFor(siteId, 'Energy')
         : section === 'air' ? liveFor(siteId, 'Air')
         : null;
@@ -432,6 +491,6 @@ export function useCertificationsOverview(
         .map(x => x.row),
     })).filter(s => s.rows.length > 0);
 
-    return { kpis, schemes, sections, tableSchemes, isLoading, hasData: rows.length > 0 };
+    return { kpis, schemes, sections, tableSchemes, isLoading, hasData: rows.length > 0 || installed.energy.size > 0 || installed.air.size > 0 };
   }, [certs, filteredProjects, isLoading, domainLive]);
 }

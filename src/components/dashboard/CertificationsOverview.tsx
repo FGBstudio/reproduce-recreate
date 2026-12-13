@@ -145,6 +145,15 @@ const DOT = {
 // tabella usano `fgb-cert-sticky` (inchiostro neutro, non petrolio) —
 // definite in index.css.
 
+/** Does this site HAVE the scheme? Certifications: any project of that
+ *  scheme. Energy / Air: devices installed (a cell with a live state) — a
+ *  project still waiting for its devices is pipeline, not an installation. */
+const siteHas = (cells: Record<string, SiteCertCell | null>, scheme: string): boolean => {
+  const c = cells[scheme];
+  if (!c) return false;
+  return scheme === 'Energy' || scheme === 'Air' ? !!c.live : true;
+};
+
 interface Props {
   projects: Project[];
   domainLive?: Map<string, { energy: DomainLive; air: DomainLive }>;
@@ -164,7 +173,7 @@ const CertificationsOverview = ({ projects, domainLive, onOpenSite }: Props) => 
   const schemeSections = useMemo(() => {
     if (!schemeFilter) return sections;
     return sections
-      .map(s => ({ ...s, rows: s.rows.filter(r => r.cells[schemeFilter]) }))
+      .map(s => ({ ...s, rows: s.rows.filter(r => siteHas(r.cells, schemeFilter)) }))
       .filter(s => s.rows.length > 0);
   }, [sections, schemeFilter]);
 
@@ -191,7 +200,7 @@ const CertificationsOverview = ({ projects, domainLive, onOpenSite }: Props) => 
   const schemeSiteCount = useMemo(() => {
     const out: Record<string, number> = {};
     for (const sch of activeTableSchemes) {
-      out[sch] = sections.reduce((n, sec) => n + sec.rows.filter(r => r.cells[sch]).length, 0);
+      out[sch] = sections.reduce((n, sec) => n + sec.rows.filter(r => siteHas(r.cells, sch)).length, 0);
     }
     return out;
   }, [activeTableSchemes, sections]);
@@ -274,7 +283,9 @@ const CertificationsOverview = ({ projects, domainLive, onOpenSite }: Props) => 
                 <SchemeIcon scheme={s.scheme} size="lg" />
                 <span className="text-left">
                   <span className="block text-base font-medium text-foreground leading-tight">{s.scheme.replace('_', ' ')}</span>
-                  <span className="block text-xs text-muted-foreground mt-0.5">{s.total} projects</span>
+                  <span className="block text-xs text-muted-foreground mt-0.5">
+                    {s.scheme === 'Energy' || s.scheme === 'Air' ? `${s.total} installed` : `${s.total} site${s.total === 1 ? '' : 's'}`}
+                  </span>
                 </span>
               </button>
             );
@@ -290,7 +301,7 @@ const CertificationsOverview = ({ projects, domainLive, onOpenSite }: Props) => 
                   className="grid grid-cols-[130px_minmax(0,1fr)] items-center gap-4 rounded-xl px-3 py-2 hover:bg-foreground/[0.05] transition-colors">
                   <div className="min-w-0">
                     <span className="block text-sm font-semibold text-foreground truncate">{l.level === 'TBD' ? 'Level TBD' : l.level}</span>
-                    <span className="block text-[11px] text-muted-foreground tabular-nums">{tot} project{tot === 1 ? '' : 's'}</span>
+                    <span className="block text-[11px] text-muted-foreground tabular-nums">{tot} site{tot === 1 ? '' : 's'}</span>
                   </div>
                   <div className="flex items-center gap-4 min-w-0">
                     <Bar widthPct={(tot / maxRatedTotal) * BAR_SCALE}

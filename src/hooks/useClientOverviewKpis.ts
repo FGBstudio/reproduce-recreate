@@ -13,7 +13,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
-import { classifyCertState } from '@/hooks/useCertificationsOverview';
+import { classifyCertState, onePerSiteScheme } from '@/hooks/useCertificationsOverview';
 
 const NOT_BUILDING = new Set(['Energy', 'Air']);
 
@@ -72,8 +72,16 @@ export function useClientOverviewKpis(siteIds: string[]) {
         if (r.cert_type === 'Energy' || r.has_energy_monitoring) energy.add(r.site_id);
         if (r.cert_type === 'Air' || r.has_iaq_monitoring) air.add(r.site_id);
         if (r.has_water_monitoring) water.add(r.site_id);
+      }
 
-        if (NOT_BUILDING.has(r.cert_type)) continue;
+      // Certifications: one per (site, scheme) — a site with two LEED projects
+      // has one LEED certification (owner's counting rule, 14/12/2026).
+      const perSiteScheme = onePerSiteScheme(rows, r => ({
+        siteId: r.site_id, scheme: r.cert_type, state: classifyCertState(r.status), level: r.cert_level,
+      }));
+      for (const r of perSiteScheme) {
+        const state = classifyCertState(r.status);
+        if (!state || !r.cert_type || NOT_BUILDING.has(r.cert_type)) continue;
         if (state === 'achieved') {
           certAchieved++;
           const lvl = r.cert_level || 'Level TBD';

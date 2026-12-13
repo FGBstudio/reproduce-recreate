@@ -6,7 +6,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
-import { classifyCertState } from '@/hooks/useCertificationsOverview';
+import { classifyCertState, onePerSiteScheme } from '@/hooks/useCertificationsOverview';
 import { fetchAllPaged } from '@/lib/api';
 
 const SIX_MONTHS_MS = 183 * 24 * 3600 * 1000;
@@ -73,6 +73,16 @@ export function useIntroStrip() {
         if (!state || !r.cert_type) continue; // canceled: out of everything
         if (r.cert_type === 'Energy' || r.has_energy_monitoring) certPlansEnergy.add(r.site_id);
         if (r.cert_type === 'Air' || r.has_iaq_monitoring) certPlansAir.add(r.site_id);
+      }
+
+      // Certifications: one per (site, scheme) — a site with two LEED projects
+      // has one LEED certification (owner's counting rule, 14/12/2026).
+      const perSiteScheme = onePerSiteScheme(certRows, r => ({
+        siteId: r.site_id, scheme: r.cert_type, state: classifyCertState(r.status), level: r.cert_level,
+      }));
+      for (const r of perSiteScheme) {
+        const state = classifyCertState(r.status);
+        if (!state || !r.cert_type) continue;
         if (NOT_BUILDING.has(r.cert_type)) continue; // il resto conta solo gli schemi edificio
 
         if (state === 'achieved') {

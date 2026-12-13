@@ -1285,7 +1285,7 @@ const BrandOverlay = ({ selectedBrand, selectedHolding, visible = true, currentR
                         </TooltipContent>
                       </UITooltip>
                     </div>
-                    <div className="text-2xl font-bold text-foreground mt-0.5">{pointsReady ? energyPoints.total : '—'}</div>
+                    <div className="text-2xl font-bold text-foreground mt-0.5">{pointsReady ? energyPoints.installed : '—'}</div>
                     <div className="text-[11px] uppercase text-muted-foreground mt-1">{language === 'it' ? 'Siti energia' : 'Energy sites'}</div>
                     {pointsReady && energyPoints.total > 0 && (
                       <div className="text-[10px] text-muted-foreground/70 mt-0.5">
@@ -1331,7 +1331,7 @@ const BrandOverlay = ({ selectedBrand, selectedHolding, visible = true, currentR
                         </TooltipContent>
                       </UITooltip>
                     </div>
-                    <div className="text-2xl font-bold text-foreground mt-0.5">{pointsReady ? airPoints.total : '—'}</div>
+                    <div className="text-2xl font-bold text-foreground mt-0.5">{pointsReady ? airPoints.installed : '—'}</div>
                     <div className="text-[11px] uppercase text-muted-foreground mt-1">{language === 'it' ? 'Siti aria' : 'Air sites'}</div>
                     {pointsReady && airPoints.total > 0 && (
                       <div className="text-[10px] text-muted-foreground/70 mt-0.5">
