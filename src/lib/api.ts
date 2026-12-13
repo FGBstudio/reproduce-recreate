@@ -706,15 +706,19 @@ export async function fetchTimeseriesApi(params: {
     data = resp.data as any;
     error = resp.error;
   } else {
-    // Raw telemetry
-    const resp = await supabase
+    // Raw telemetry. Paginated: PostgREST caps a response at 1000 rows, and
+    // with rows ordered by time the cut fell on the END of the range — a 24h
+    // chart of several probes stopped a few hours in.
+    const resp = await fetchAllPaged(() => supabase
       .from('telemetry')
       .select('ts, device_id, metric, value')
       .in('device_id', params.device_ids)
       .in('metric', metricFilter)
       .gte('ts', params.start)
       .lte('ts', params.end)
-      .order('ts', { ascending: true });
+      .order('ts', { ascending: true })
+      .order('device_id')
+      .order('metric'));
     data = resp.data as any;
     error = resp.error;
   }
@@ -729,15 +733,16 @@ export async function fetchTimeseriesApi(params: {
   if (hasNoRows && route.table !== 'raw') {
     console.log(`[Timeseries] ${route.source} returned 0 rows, falling back to raw + client-side aggregation`);
     
-    const rawResp = await supabase
+    const rawResp = await fetchAllPaged(() => supabase
       .from('telemetry')
       .select('ts, device_id, metric, value')
       .in('device_id', params.device_ids)
       .in('metric', metricFilter)
       .gte('ts', params.start)
       .lte('ts', params.end)
-      .limit(50000)
-      .order('ts', { ascending: true });
+      .order('ts', { ascending: true })
+      .order('device_id')
+      .order('metric'));
 
     if (rawResp.error) {
       console.error('Direct DB Timeseries raw fallback error:', rawResp.error);
@@ -907,16 +912,15 @@ export async function fetchEnergyTimeseriesApi(params: {
     data = resp.data as any;
     error = resp.error;
   } else {
-    // Raw energy telemetry
-    let query = supabase
+    // Raw energy telemetry (paginated: see the 1000-row note above)
+    const resp = await fetchAllPaged(() => buildQuery(supabase
       .from('energy_telemetry')
       .select('ts, device_id, metric, value')
       .gte('ts', params.start)
       .lte('ts', params.end)
-      .order('ts', { ascending: true });
-
-    query = buildQuery(query);
-    const resp = await query;
+      .order('ts', { ascending: true })
+      .order('device_id')
+      .order('metric')));
     data = resp.data as any;
     error = resp.error;
   }
@@ -939,16 +943,14 @@ export async function fetchEnergyTimeseriesApi(params: {
   if (hasNoRows && route.table !== 'raw') {
     console.log(`[Energy] ${route.source} returned 0 rows, trying raw energy_telemetry`);
 
-    let rawQuery = supabase
+    const rawResp = await fetchAllPaged(() => buildQuery(supabase
       .from('energy_telemetry')
       .select('ts, device_id, metric, value')
       .gte('ts', params.start)
       .lte('ts', params.end)
-      .limit(50000)
-      .order('ts', { ascending: true });
-
-    rawQuery = buildQuery(rawQuery);
-    const rawResp = await rawQuery;
+      .order('ts', { ascending: true })
+      .order('device_id')
+      .order('metric')));
 
     if (rawResp.error || !rawResp.data || rawResp.data.length === 0) {
       // Final fallback: try generic telemetry tables
@@ -1082,14 +1084,14 @@ export async function fetchWeatherTimeseriesApi(params: {
 
   // 1. Fetch raw weather data
   // Assuming 'weather_data' has columns: id, site_id, ts, temperature_c, humidity_percent
-  const { data, error } = await supabase
+  // Paginated: hourly weather passes the 1000-row cap after ~41 days.
+  const { data, error } = await fetchAllPaged<{ timestamp: string; temperature_c: number | null; humidity_percent: number | null }>(() => supabase
     .from('weather_data')
     .select('timestamp, temperature_c, humidity_percent')
     .eq('site_id', params.site_id)
     .gte('timestamp', params.start)
     .lte('timestamp', params.end)
-    .order('timestamp', { ascending: true })
-    .limit(50000); // Safety limit
+    .order('timestamp', { ascending: true }));
 
   if (error) {
     console.error('Weather Timeseries fetch error:', error);

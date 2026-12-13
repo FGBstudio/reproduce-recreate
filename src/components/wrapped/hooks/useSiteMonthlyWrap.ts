@@ -8,6 +8,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
+import { fetchAllPaged } from '@/lib/api';
 import {
   currentISOWeek,
   previousISOWeek,
@@ -210,14 +211,15 @@ async function fetchEnergyHourlyProfile(siteId: string, start: string, end: stri
   if (ids.length === 0) return empty;
 
   try {
-    const { data, error } = await supabase
+    // Paginated: a month of hourly rows is far beyond PostgREST's 1000-row cap.
+    const { data, error } = await fetchAllPaged<MetricRow>(() => supabase!
       .from('energy_hourly')
       .select('ts_hour, value_sum, metric')
       .in('device_id', ids)
       .gte('ts_hour', start + 'T00:00:00Z')
       .lt('ts_hour', end + 'T23:59:59Z')
       .in('metric', ENERGY_METRICS)
-      .limit(10000);
+      .order('id'));
     if (error) return empty;
     const sums = Array.from({ length: 24 }, () => 0);
     const counts = Array.from({ length: 24 }, () => 0);
@@ -245,14 +247,14 @@ async function fetchAirHourly(siteId: string, start: string, end: string): Promi
 
   const allMetrics = [...CO2_METRICS, ...VOC_METRICS, ...PM25_METRICS];
   try {
-    const { data, error } = await supabase
+    const { data, error } = await fetchAllPaged(() => supabase!
       .from('telemetry_hourly')
       .select('ts_hour, value_avg, metric')
       .in('device_id', ids)
       .gte('ts_hour', start + 'T00:00:00Z')
       .lt('ts_hour', end + 'T23:59:59Z')
       .in('metric', allMetrics)
-      .limit(20000);
+      .order('id'));
     if (error) return empty;
 
     // Bucket per-hour averages per kind

@@ -20,7 +20,7 @@ import {
 import { it, enUS } from "date-fns/locale";
 import { useLanguage, type Language } from "@/contexts/LanguageContext";
 import { getDateLocale } from "@/lib/dateLocale";
-import { useEnergyTimeseries, useWeatherTimeseries, pointToKwh, isEnergyKwhMetric } from "../lib/api";
+import { useEnergyTimeseries, useWeatherTimeseries, pointToKwh, isEnergyKwhMetric, fetchAllPaged } from "../lib/api";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -163,7 +163,8 @@ export const useEnergyWeatherAnalysis = (
           ? `${tsCol}, device_id, metric, value_avg, value_sum`
           : `${tsCol}, device_id, metric, value_avg, value_sum`;
         
-        const { data, error } = await supabase
+        // Paginated: .limit(10000) cannot exceed PostgREST's 1000-row cap.
+        const { data, error } = await fetchAllPaged(() => supabase
           .from(table)
           .select(selectCols)
           .in('device_id', batch)
@@ -171,7 +172,7 @@ export const useEnergyWeatherAnalysis = (
           .gte(tsCol, useDaily ? start.slice(0, 10) : start)
           .lt(tsCol, useDaily ? end.slice(0, 10) : end)
           .order(tsCol, { ascending: true })
-          .limit(10000);
+          .order('id'));
         
         if (!error && data) allRows.push(...data);
       }
