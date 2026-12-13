@@ -176,6 +176,7 @@ const BrandOverlay = ({ selectedBrand, selectedHolding, visible = true, currentR
     sitesWithAir,
     totals,
     isLoading: telemetryLoading,
+    isError: telemetryError,
     hasRealData,
   } = useAggregatedSiteData(filteredProjects);
 
@@ -195,6 +196,9 @@ const BrandOverlay = ({ selectedBrand, selectedHolding, visible = true, currentR
     [filteredProjects]
   );
   const { data: overviewKpis } = useClientOverviewKpis(perimeterSiteIds);
+  // Monitoring counts need BOTH sources: the certification flags and the
+  // device list. If the device read failed, show a dash, not a partial count.
+  const pointsReady = !!overviewKpis && !telemetryError;
 
   // Trend di portafoglio per i card deck (attivi solo a invasione aperta).
   // Boolean(): "visible" puo' arrivare null dal chiamante e React Query
@@ -1281,9 +1285,9 @@ const BrandOverlay = ({ selectedBrand, selectedHolding, visible = true, currentR
                         </TooltipContent>
                       </UITooltip>
                     </div>
-                    <div className="text-2xl font-bold text-foreground mt-0.5">{overviewKpis ? energyPoints.total : '—'}</div>
+                    <div className="text-2xl font-bold text-foreground mt-0.5">{pointsReady ? energyPoints.total : '—'}</div>
                     <div className="text-[11px] uppercase text-muted-foreground mt-1">{language === 'it' ? 'Siti energia' : 'Energy sites'}</div>
-                    {overviewKpis && energyPoints.total > 0 && (
+                    {pointsReady && energyPoints.total > 0 && (
                       <div className="text-[10px] text-muted-foreground/70 mt-0.5">
                         {energyPoints.online} online
                         {energyPoints.offline > 0 && <span className="text-yellow-500 inline-flex items-center gap-0.5"> · {energyPoints.offline} <AlertTriangle className="w-2.5 h-2.5" aria-hidden /> offline</span>}
@@ -1327,9 +1331,9 @@ const BrandOverlay = ({ selectedBrand, selectedHolding, visible = true, currentR
                         </TooltipContent>
                       </UITooltip>
                     </div>
-                    <div className="text-2xl font-bold text-foreground mt-0.5">{overviewKpis ? airPoints.total : '—'}</div>
+                    <div className="text-2xl font-bold text-foreground mt-0.5">{pointsReady ? airPoints.total : '—'}</div>
                     <div className="text-[11px] uppercase text-muted-foreground mt-1">{language === 'it' ? 'Siti aria' : 'Air sites'}</div>
-                    {overviewKpis && airPoints.total > 0 && (
+                    {pointsReady && airPoints.total > 0 && (
                       <div className="text-[10px] text-muted-foreground/70 mt-0.5">
                         {airPoints.online} online
                         {airPoints.offline > 0 && <span className="text-yellow-500 inline-flex items-center gap-0.5"> · {airPoints.offline} <AlertTriangle className="w-2.5 h-2.5" aria-hidden /> offline</span>}

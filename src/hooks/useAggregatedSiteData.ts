@@ -17,6 +17,18 @@ import { useAdminData } from '@/contexts/AdminDataContext';
 import { Project } from '@/lib/data';
 import { getDemoProfile } from '@/lib/data/demoSiteMocks';
 import { isValidUUID } from '@/lib/utils';
+import { fetchAllPaged } from '@/lib/api';
+
+/** Reads every row of a query. PostgREST caps a response at 1000 rows and
+ *  drops the rest without an error, so a 50-id batch that matches more rows
+ *  (50 meters x 31 days) came back short and the totals were understated.
+ *  Throws on error: a failed read must never look like a smaller number. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- rows are shaped by each caller's select()
+async function readAll<T = any>(makeQuery: Parameters<typeof fetchAllPaged>[0]): Promise<T[]> {
+  const { data, error } = await fetchAllPaged<T>(makeQuery);
+  if (error) throw error;
+  return data;
+}
 
 // =============================================================================
 // Types
@@ -125,7 +137,10 @@ interface FetchResult {
   airSeen: Record<string, boolean>;
 }
 
-async function fetchAggregatedDataForSites(siteIds: string[]): Promise<FetchResult> {
+async function fetchAggregatedDataForSites(allSiteIds: string[]): Promise<FetchResult> {
+  // Demo/mock sites carry non-UUID ids: one of them in an .in() list makes
+  // Postgres reject the whole batch, taking the real sites in it down too.
+  const siteIds = allSiteIds.filter(isValidUUID);
   if (!supabase || siteIds.length === 0) {
     return { monthlyEnergy: {}, hvacEnergy: {}, lightingEnergy: {}, plugsEnergy: {}, airAvg: {}, onlineStatus: {}, alerts: {}, latestTs: {}, energy90: {}, capabilities: {}, noData: {}, energyOnline: {}, energySeen: {}, airOnline: {}, airSeen: {} };
   }
@@ -152,11 +167,14 @@ async function fetchAggregatedDataForSites(siteIds: string[]): Promise<FetchResu
   const batchSize = 50;
   for (let i = 0; i < siteIds.length; i += batchSize) {
     const batch = siteIds.slice(i, i + batchSize);
-    const { data, error } = await supabase
+    // Not swallowed: the device list decides every site/energy/air count, so a
+    // failed batch must fail the query instead of shrinking the totals.
+    const data = await readAll(() => supabase!
       .from('devices')
       .select('id, site_id, category, device_type')
-      .in('site_id', batch);
-    if (!error && data) allDevices = allDevices.concat(data as any[]);
+      .in('site_id', batch)
+      .order('id'));
+    allDevices = allDevices.concat(data as any[]);
   }
 
   // Group devices by category
@@ -200,13 +218,14 @@ async function fetchAggregatedDataForSites(siteIds: string[]): Promise<FetchResu
     let rows: any[] = [];
     for (let i = 0; i < deviceIds.length; i += batchSize) {
       const batch = deviceIds.slice(i, i + batchSize);
-      const { data, error } = await supabase
+      const data = await readAll(() => supabase!
         .from('energy_daily')
         .select('device_id, ts_day, metric, value_sum')
         .in('device_id', batch)
         .gte('ts_day', days)
-        .in('metric', ['energy.active_import_kwh', 'energy.active_energy']);
-      if (!error && data) rows = rows.concat(data);
+        .in('metric', ['energy.active_import_kwh', 'energy.active_energy'])
+        .order('id'));
+      rows = rows.concat(data);
     }
 
     // Un valore per device-giorno (mai sommare le due metriche: sono lo stesso
@@ -270,13 +289,14 @@ async function fetchAggregatedDataForSites(siteIds: string[]): Promise<FetchResu
       let co2Rows: any[] = [];
       for (let i = 0; i < aqDeviceIds.length; i += batchSize) {
         const batch = aqDeviceIds.slice(i, i + batchSize);
-        const { data, error } = await supabase
+        const data = await readAll(() => supabase!
           .from('telemetry_daily')
           .select('device_id, metric, value_avg')
           .in('device_id', batch)
           .gte('ts_day', thirtyDaysAgoStr)
-          .in('metric', ['iaq.co2', 'CO2', 'co2']);
-        if (!error && data) co2Rows = co2Rows.concat(data);
+          .in('metric', ['iaq.co2', 'CO2', 'co2'])
+          .order('id'));
+        co2Rows = co2Rows.concat(data);
       }
 
       // Average per site
@@ -295,11 +315,18 @@ async function fetchAggregatedDataForSites(siteIds: string[]): Promise<FetchResu
       });
 
       // Also get latest temperature/humidity from telemetry_latest
-      const { data: latestAir } = await supabase
-        .from('telemetry_latest')
-        .select('site_id, metric, value')
-        .in('site_id', siteIds)
-        .in('metric', ['env.temperature', 'env.humidity', 'iaq.voc', 'temp', 'temperature', 'humidity', 'voc', 'iaq.co2', 'co2', 'CO2']);
+      // Batched like the other reads: one request for every site put hundreds
+      // of ids in the URL and was a few rows away from the 1000-row cap.
+      let latestAir: { site_id: string | null; metric: string; value: number | null }[] = [];
+      for (let i = 0; i < siteIds.length; i += batchSize) {
+        const batch = siteIds.slice(i, i + batchSize);
+        latestAir = latestAir.concat(await readAll(() => supabase!
+          .from('telemetry_latest')
+          .select('site_id, metric, value')
+          .in('site_id', batch)
+          .in('metric', ['env.temperature', 'env.humidity', 'iaq.voc', 'temp', 'temperature', 'humidity', 'voc', 'iaq.co2', 'co2', 'CO2'])
+          .order('device_id').order('metric')));
+      }
 
       // CO2 di ripiego dai valori correnti: telemetry_daily puo' non avere
       // righe anche per device che trasmettono (verificato: 119 monitor
@@ -348,9 +375,9 @@ async function fetchAggregatedDataForSites(siteIds: string[]): Promise<FetchResu
     const batchSizeOnline = 50;
     for (let i = 0; i < siteIds.length; i += batchSizeOnline) {
       const batch = siteIds.slice(i, i + batchSizeOnline);
-      const [{ data: el }, { data: tl }] = await Promise.all([
-        supabase.from('energy_latest').select('site_id, ts').in('site_id', batch),
-        supabase.from('telemetry_latest').select('site_id, ts').in('site_id', batch),
+      const [el, tl] = await Promise.all([
+        readAll(() => supabase!.from('energy_latest').select('site_id, ts').in('site_id', batch).order('device_id').order('metric')),
+        readAll(() => supabase!.from('telemetry_latest').select('site_id, ts').in('site_id', batch).order('device_id').order('metric')),
       ]);
       // Track max ts per site e stato online. Il sito e' online se ALMENO UN
       // dominio installato e' fresco, ciascuno con la propria finestra:
@@ -393,12 +420,13 @@ async function fetchAggregatedDataForSites(siteIds: string[]): Promise<FetchResu
   try {
     for (let i = 0; i < siteIds.length; i += batchSize) {
       const batch = siteIds.slice(i, i + batchSize);
-      const { data: alertRows } = await supabase
+      const alertRows = await readAll(() => supabase!
         .from('site_alerts')
         .select('site_id, severity')
         .in('site_id', batch)
-        .eq('status', 'active');
-      alertRows?.forEach((row: any) => {
+        .eq('status', 'active')
+        .order('id'));
+      alertRows.forEach((row: any) => {
         if (!row.site_id) return;
         if (!result.alerts[row.site_id]) result.alerts[row.site_id] = { critical: 0, warning: 0, info: 0 };
         const sev = row.severity?.toLowerCase() || 'info';
@@ -586,7 +614,9 @@ export function useAggregatedSiteData(filteredProjects: Project[]): AggregatedOv
         alertsNoData,
       },
       isLoading,
-      isError,
+      // Error only while there is nothing to show: after a failed background
+      // refetch React Query keeps the last good data, which is still valid.
+      isError: isError && !aggregatedData,
       hasRealData: sites.length > 0,
     };
   }, [filteredProjects, aggregatedData, isLoading, isError]);
