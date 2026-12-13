@@ -179,7 +179,9 @@ async function fetchCerts(siteIds: string[]): Promise<CertRow[]> {
       .from('certifications')
       .select('site_id, cert_type, status, cert_level, level, issued_date, expiry_date, project_subtype, created_at, actual_handover_date')
       .in('site_id', siteIds.slice(i, i + batch));
-    if (!error && data) rows.push(...(data as DbCertRow[]));
+    // Not swallowed: a failed batch would silently lower every count below.
+    if (error) throw error;
+    if (data) rows.push(...(data as DbCertRow[]));
   }
   const now = Date.now();
   return rows.flatMap((r) => {
@@ -277,7 +279,6 @@ export function useCertificationsOverview(
 
   return useMemo(() => {
     const rows = certs || [];
-    const now = Date.now();
     // Stato live per gli schemi monitoring: decidono i DEVICE del dominio.
     // Energy/Energy_Audit leggono il dominio energia, Air il dominio aria.
     const liveFor = (siteId: string, scheme: string): DomainLive => {
@@ -286,10 +287,12 @@ export function useCertificationsOverview(
       return scheme === 'Air' ? d.air : d.energy;
     };
 
-    // ── KPI: ogni riga conseguita e non scaduta conta 1 ──
+    // ── KPI: every achieved row counts 1, expired ones included (owner's
+    //    decision, 13/12/2026) — the same rule as the intro strip and the
+    //    Client Overview panel, so the three screens show one number. ──
     const achieved = rows.filter(r => r.state === 'achieved');
     const kpis = {
-      active: achieved.filter(r => !r.expiryDate || new Date(r.expiryDate).getTime() > now).length,
+      active: achieved.length,
       inProgress: rows.filter(r => r.state === 'in_progress').length,
       expiringSoon: rows.filter(r => r.expiringSoon).length,
       potential: rows.filter(r => r.state === 'potential').length,
