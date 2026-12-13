@@ -7,12 +7,26 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { classifyCertState } from '@/hooks/useCertificationsOverview';
+import { fetchAllPaged } from '@/lib/api';
 
 const SIX_MONTHS_MS = 183 * 24 * 3600 * 1000;
 const NOT_BUILDING = new Set(['Energy', 'Air']);
+const ENERGY_CATEGORIES = new Set(['general', 'hvac', 'lighting', 'plugs']);
+
+/** Reads every row. PostgREST caps a response at 1000 rows whatever .limit()
+ *  asks for, and drops the rest without an error: the energy card was being
+ *  computed on an arbitrary 1000 of 3-4k rows for the larger clients. */
+async function readAll<T>(makeQuery: Parameters<typeof fetchAllPaged>[0]): Promise<T[]> {
+  const { data, error } = await fetchAllPaged<T>(makeQuery);
+  if (error) throw error;
+  return data;
+}
 
 export interface IntroStripData {
-  /** null → card nascosta (0 siti nel perimetro) */
+  /** null → card nascosta (0 siti nel perimetro).
+   *  energy / air = sites with INSTALLED devices of that domain (online or
+   *  not is shown inside the site); pipeline = sites where monitoring is
+   *  planned (site label or certification project) but not installed yet. */
   portfolio: { sites: number; energy: number; air: number; pipeline: number } | null;
   /** null → card nascosta (0 achieved E 0 in progress) */
   certs: { achieved: number; platinum: number; gold: number; inProgress: number; potential: number } | null;
@@ -33,11 +47,13 @@ export function useIntroStrip() {
       if (!supabase) return null;
 
       /* ── certificazioni: portafoglio, livelli, award, scadenze ── */
-      const { data: certRows, error: certErr } = await supabase
+      const certRows = await readAll<CertRow>(() => supabase!
         .from('certifications')
         .select('site_id, cert_type, status, cert_level, issued_date, expiry_date, created_at, has_energy_monitoring, has_iaq_monitoring')
-        .limit(5000);
-      if (certErr) throw certErr;
+        .order('id'));
+      // Monitoring planned by a certification project (pipeline, see below).
+      const certPlansEnergy = new Set<string>();
+      const certPlansAir = new Set<string>();
 
       const now = Date.now();
       let achieved = 0, platinum = 0, gold = 0, inProgress = 0, potential = 0;
@@ -52,13 +68,11 @@ export function useIntroStrip() {
         issued_date: string | null; expiry_date: string | null; created_at: string | null;
         has_energy_monitoring: boolean | null; has_iaq_monitoring: boolean | null;
       }
-      for (const r of (certRows || []) as CertRow[]) {
+      for (const r of certRows) {
         const state = classifyCertState(r.status);
-        if (!state || !r.cert_type) continue;
-        // Portfolio energy/air/pipeline: calcolato sotto da sites.monitoring_types
-        // (fonte autorevole), NON dalle certificazioni — incomplete per il
-        // monitoraggio (es. Fendi: 29 siti aria ma 1 sola riga cert "Air") e i
-        // progetti di monitoraggio non sono mai in stato "achieved".
+        if (!state || !r.cert_type) continue; // canceled: out of everything
+        if (r.cert_type === 'Energy' || r.has_energy_monitoring) certPlansEnergy.add(r.site_id);
+        if (r.cert_type === 'Air' || r.has_iaq_monitoring) certPlansAir.add(r.site_id);
         if (NOT_BUILDING.has(r.cert_type)) continue; // il resto conta solo gli schemi edificio
 
         if (state === 'achieved') {
@@ -86,20 +100,23 @@ export function useIntroStrip() {
 
       /* ── energia: delta 30gg vs 30 precedenti sul sito col consumo maggiore.
             Precedenza al contatore generale, come nel resto dell'app. ── */
+      // Devices decide the portfolio counts, so a failed read fails the strip
+      // (cards hidden) instead of showing a smaller number.
+      const devs = await readAll<{ id: string; site_id: string | null; category: string | null; device_type: string | null }>(
+        () => supabase!.from('devices').select('id, site_id, category, device_type').order('id'));
+
       let energy: IntroStripData['energy'] = null;
       try {
         const since = new Date(now - 60 * 86400000).toISOString().slice(0, 10);
-        const [{ data: devs }, { data: daily }] = await Promise.all([
-          supabase.from('devices').select('id, site_id, category').limit(5000),
-          supabase
+        const daily = await readAll<{ site_id: string | null; device_id: string; ts_day: string; value_sum: number | null }>(
+          () => supabase!
             .from('energy_daily')
             .select('site_id, device_id, ts_day, value_sum')
             .eq('metric', 'energy.active_energy')
             .gte('ts_day', since)
-            .limit(50000),
-        ]);
+            .order('id'));
         const generalBySite = new Map<string, Set<string>>();
-        for (const d of (devs || []) as { id: string; site_id: string | null; category: string | null }[]) {
+        for (const d of devs) {
           if (d.category === 'general' && d.site_id) {
             if (!generalBySite.has(d.site_id)) generalBySite.set(d.site_id, new Set());
             generalBySite.get(d.site_id)!.add(d.id);
@@ -107,7 +124,7 @@ export function useIntroStrip() {
         }
         const cut = now - 30 * 86400000;
         const acc = new Map<string, { last: number; prev: number }>();
-        for (const r of (daily || []) as { site_id: string | null; device_id: string; ts_day: string; value_sum: number | null }[]) {
+        for (const r of daily) {
           if (!r.site_id || !Number.isFinite(Number(r.value_sum))) continue;
           const gens = generalBySite.get(r.site_id);
           if (gens && gens.size > 0 && !gens.has(r.device_id)) continue;
@@ -129,17 +146,28 @@ export function useIntroStrip() {
         }
       } catch { energy = null; /* card nascosta, mai un numero inventato */ }
 
-      /* ── portafoglio: conteggi dai monitoring_types dei siti (fonte autorevole;
-            le certificazioni non riflettono tutto il monitoraggio). Perimetro RLS. ── */
-      const { data: siteRows } = await supabase
-        .from('sites')
-        .select('id, monitoring_types')
-        .limit(5000);
-      const allSites = (siteRows || []) as { id: string; monitoring_types: string[] | null }[];
+      /* ── portfolio (owner's rules, 13/12/2026). RLS sets the perimeter.
+            energy / air = sites with installed devices of that domain — the
+              label alone over-counted (632 "air" sites, 431 with a monitor);
+            pipeline     = monitoring planned (site label or certification
+              project) for a domain that has no device yet. It used to be
+              "neither label", which put every certification-only site there. ── */
+      const allSites = await readAll<{ id: string; monitoring_types: string[] | null }>(
+        () => supabase!.from('sites').select('id, monitoring_types').order('id'));
+      const installedEnergy = new Set<string>();
+      const installedAir = new Set<string>();
+      for (const d of devs) {
+        if (!d.site_id) continue;
+        if ((d.category != null && ENERGY_CATEGORIES.has(d.category)) || d.device_type === 'energy_monitor') installedEnergy.add(d.site_id);
+        if (d.device_type === 'air_quality') installedAir.add(d.site_id);
+      }
       const hasType = (mt: string[] | null, re: RegExp) => Array.isArray(mt) && mt.some(t => re.test(t));
-      const energyN = allSites.filter(s => hasType(s.monitoring_types, /energy/i)).length;
-      const airN = allSites.filter(s => hasType(s.monitoring_types, /air/i)).length;
-      const pipelineN = allSites.filter(s => !hasType(s.monitoring_types, /energy/i) && !hasType(s.monitoring_types, /air/i)).length;
+      const energyN = allSites.filter(s => installedEnergy.has(s.id)).length;
+      const airN = allSites.filter(s => installedAir.has(s.id)).length;
+      const pipelineN = allSites.filter(s =>
+        ((hasType(s.monitoring_types, /energy/i) || certPlansEnergy.has(s.id)) && !installedEnergy.has(s.id)) ||
+        ((hasType(s.monitoring_types, /air/i) || certPlansAir.has(s.id)) && !installedAir.has(s.id))
+      ).length;
 
       return {
         portfolio: allSites.length > 0
