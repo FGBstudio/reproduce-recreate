@@ -11,7 +11,7 @@
  * sua sezione (es. "Energy" mostra anche il suo LEED acceso): niente
  * duplicati, la vista resta esportabile come follow-up mensile.
  */
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Award, Circle, Zap, Wind, ArrowUpRight, Minimize2 } from 'lucide-react';
 import { Project } from '@/lib/data';
 import {
@@ -156,20 +156,26 @@ const CertificationsOverview = ({ projects, domainLive, onOpenSite }: Props) => 
   const [activeScheme, setActiveScheme] = useState<string | null>(null);
   const [hoverScheme, setHoverScheme] = useState<string | null>(null);
   const [schemeFilter, setSchemeFilter] = useState<string | null>(null);
-  const [currentSection, setCurrentSection] = useState<SectionKey | null>(null);
+  const [sectionFilter, setSectionFilter] = useState<SectionKey | null>(null);
   const [detailMode, setDetailMode] = useState(false);
-
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const sectionRefs = useRef<Partial<Record<SectionKey, HTMLDivElement | null>>>({});
 
   // Filtro per schema: un sito resta nella SUA sezione ma compare solo se ha
   // quel certificato (con tutta la riga accesa) — niente duplicati.
-  const visibleSections = useMemo(() => {
+  const schemeSections = useMemo(() => {
     if (!schemeFilter) return sections;
     return sections
       .map(s => ({ ...s, rows: s.rows.filter(r => r.cells[schemeFilter]) }))
       .filter(s => s.rows.length > 0);
   }, [sections, schemeFilter]);
+
+  // Group chips are a second, real filter (they used to scroll to the group,
+  // which does nothing when the list fits on screen). A group that the
+  // scheme filter emptied cannot stay selected.
+  const activeSection = sectionFilter && schemeSections.some(s => s.key === sectionFilter) ? sectionFilter : null;
+  const visibleSections = useMemo(
+    () => (activeSection ? schemeSections.filter(s => s.key === activeSection) : schemeSections),
+    [schemeSections, activeSection],
+  );
 
   const totalRows = visibleSections.reduce((n, s) => n + s.rows.length, 0);
 
@@ -180,24 +186,16 @@ const CertificationsOverview = ({ projects, domainLive, onOpenSite }: Props) => 
     [tableSchemes, sections],
   );
 
-  // Scroll-spy: la sotto-riga mostra la sezione che stai attraversando.
-  const HEADER_OFFSET = 64; // altezza del blocco sticky (header + chips)
-  const onScroll = () => {
-    const cont = scrollRef.current;
-    if (!cont) return;
-    let current: SectionKey | null = visibleSections[0]?.key ?? null;
-    for (const s of visibleSections) {
-      const el = sectionRefs.current[s.key];
-      if (el && el.offsetTop - cont.scrollTop <= HEADER_OFFSET + 8) current = s.key;
+  // Sites per scheme = rows with a value in that column. Shown on the filter
+  // chips, so the total is visible before clicking (Energy 5, not a guess).
+  const schemeSiteCount = useMemo(() => {
+    const out: Record<string, number> = {};
+    for (const sch of activeTableSchemes) {
+      out[sch] = sections.reduce((n, sec) => n + sec.rows.filter(r => r.cells[sch]).length, 0);
     }
-    setCurrentSection(current);
-  };
-
-  const jumpTo = (key: SectionKey) => {
-    const cont = scrollRef.current;
-    const el = sectionRefs.current[key];
-    if (cont && el) cont.scrollTo({ top: el.offsetTop - HEADER_OFFSET, behavior: 'smooth' });
-  };
+    return out;
+  }, [activeTableSchemes, sections]);
+  const allSiteCount = sections.reduce((n, s) => n + s.rows.length, 0);
 
   // Il blocco dati segue il logo sotto il cursore (spotlight come nella
   // landing); al click la selezione resta.
@@ -389,12 +387,16 @@ const CertificationsOverview = ({ projects, domainLive, onOpenSite }: Props) => 
             <div className="flex items-center gap-1.5 flex-wrap">
               <button onClick={() => setSchemeFilter(null)}
                 className={`text-[11px] px-2.5 py-1 rounded-full border transition-colors ${!schemeFilter ? 'border-fgb-brand-medium bg-fgb-brand-medium text-white font-semibold' : 'border-foreground/10 text-muted-foreground hover:bg-foreground/5'}`}>
-                All
+                All <span className="opacity-70">{allSiteCount}</span>
               </button>
-              {schemes.map(s => (
-                <button key={s.scheme} onClick={() => setSchemeFilter(schemeFilter === s.scheme ? null : s.scheme)}
-                  className={`text-[11px] px-2.5 py-1 rounded-full border transition-colors ${schemeFilter === s.scheme ? 'border-fgb-brand-medium bg-fgb-brand-medium text-white font-semibold' : 'border-foreground/10 text-muted-foreground hover:bg-foreground/5'}`}>
-                  {s.scheme.replace('_', ' ')}
+              {/* Same list as the table columns: a scheme with a column always
+                  has its filter (Air monitors without an Air project had a
+                  column and no chip). */}
+              {activeTableSchemes.map(sch => (
+                <button key={sch} onClick={() => setSchemeFilter(schemeFilter === sch ? null : sch)}
+                  aria-pressed={schemeFilter === sch}
+                  className={`text-[11px] px-2.5 py-1 rounded-full border transition-colors ${schemeFilter === sch ? 'border-fgb-brand-medium bg-fgb-brand-medium text-white font-semibold' : 'border-foreground/10 text-muted-foreground hover:bg-foreground/5'}`}>
+                  {sch.replace('_', ' ')} <span className="opacity-70">{schemeSiteCount[sch] ?? 0}</span>
                 </button>
               ))}
             </div>
@@ -408,7 +410,7 @@ const CertificationsOverview = ({ projects, domainLive, onOpenSite }: Props) => 
           </div>
         </div>
 
-        <div ref={scrollRef} onScroll={onScroll} className="flex-1 min-h-0 overflow-auto custom-scrollbar relative">
+        <div className="flex-1 min-h-0 overflow-auto custom-scrollbar relative">
           <div style={{ minWidth: `${180 + activeTableSchemes.length * 104}px` }}>
             {/* Blocco sticky UNICO: intestazione colonne + sotto-riga sezioni.
                 Sfondo pieno: non deve mai fondersi con le righe che scorrono. */}
@@ -419,10 +421,12 @@ const CertificationsOverview = ({ projects, domainLive, onOpenSite }: Props) => 
                 {activeTableSchemes.map(s => <span key={s} className="text-center">{s.replace('_', ' ')}</span>)}
               </div>
               <div className="flex items-center gap-1.5 pb-2 pt-0.5 overflow-x-auto pl-2">
-                {visibleSections.map(s => (
-                  <button key={s.key} onClick={() => jumpTo(s.key)}
+                {schemeSections.map(s => (
+                  <button key={s.key} onClick={() => setSectionFilter(activeSection === s.key ? null : s.key)}
+                    aria-pressed={activeSection === s.key}
+                    title="Each site is listed once, under its main certificate"
                     className={`text-[11px] px-2.5 py-1 rounded-full border whitespace-nowrap transition-colors ${
-                      (currentSection ?? visibleSections[0]?.key) === s.key
+                      activeSection === s.key
                         ? 'border-foreground/20 bg-foreground/[0.075] text-foreground font-semibold'
                         : 'border-foreground/10 text-muted-foreground hover:bg-foreground/5'
                     }`}>
@@ -434,7 +438,7 @@ const CertificationsOverview = ({ projects, domainLive, onOpenSite }: Props) => 
 
             <div className="space-y-1.5">
               {visibleSections.map(s => (
-                <div key={s.key} ref={el => { sectionRefs.current[s.key] = el; }}>
+                <div key={s.key}>
                   <div className="text-[10px] uppercase tracking-[0.18em] text-muted-foreground/80 pl-2 pt-2 pb-1">
                     {s.label} · {s.rows.length}
                   </div>

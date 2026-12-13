@@ -62,8 +62,11 @@ export const SECTION_LABEL: Record<SectionKey, string> = {
   pipeline: 'Pipeline',
   expiring: 'Expiring < 6 months',
   potential: 'Potential',
-  energy: 'Energy',
-  air: 'Air',
+  // A site sits in ONE group, chosen by its main certificate: these two hold
+  // the sites that have monitoring and no building certificate. Plain
+  // "Energy" read as "all energy sites" and contradicted the Energy filter.
+  energy: 'Energy only',
+  air: 'Air only',
 };
 
 export interface SchemeLevelBreakdown {
