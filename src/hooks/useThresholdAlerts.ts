@@ -68,6 +68,16 @@ export interface DeviceInfo {
  * 
  * @param siteId - The site ID to fetch alerts for
  */
+/**
+ * Sensor-health notices that are NOT site alerts. The engine mirrors every
+ * probe/meter health change into site_alerts as `system.data_quality`, and
+ * they open and close every 5-15 minutes (8,500 rows in 24 h on 14/12/2026,
+ * 3,093 of them with the message "Healthy"). Two screens opened a minute
+ * apart showed different alert counts for the same site (2 on desktop, 0 on
+ * the phone). Sensor health has its own widget; it stays out of the alerts.
+ */
+const NOT_A_SITE_ALERT = 'system.data_quality';
+
 export function useThresholdAlerts(
   siteId: string | undefined,
   _liveMetrics?: any, // No longer strictly needed for thresholds, but kept for signature compatibility
@@ -103,6 +113,7 @@ export function useThresholdAlerts(
           )
         `)
         .eq('site_id', siteId)
+        .neq('metric', NOT_A_SITE_ALERT)
         .in('status', ['active', 'acknowledged']);
 
       if (error) {
@@ -150,6 +161,7 @@ export function useThresholdAlerts(
           setDbAlerts(current => {
             const newItem = payload.new as any;
             const oldItem = payload.old as any;
+            if (newItem?.metric === NOT_A_SITE_ALERT) return current;
 
             if (payload.eventType === 'INSERT' && (newItem.status === 'active' || newItem.status === 'acknowledged')) {
               if (current.some(a => a.id === newItem.id)) return current;
