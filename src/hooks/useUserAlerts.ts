@@ -105,15 +105,28 @@ export function useUserAlerts() {
     }
     fetchAlerts();
 
+    // One refetch per burst, not one per row. The alert engine opens and
+    // closes alerts in batches (e.g. a hundred "Offline" alerts resolving when
+    // an ingestion comes back): refetching on every single change made each
+    // open browser fire dozens of overlapping queries, which piled up on the
+    // database until the alert reads timed out for everyone (14/12/2026).
+    let pending: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRefetch = () => {
+      if (pending) return;
+      pending = setTimeout(() => {
+        pending = null;
+        if (!cancelled) fetchAlerts();
+      }, 10_000);
+    };
+
     const channel = supabase
       .channel('user_alerts_panel')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'site_alerts' }, () => {
-        fetchAlerts();
-      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'site_alerts' }, scheduleRefetch)
       .subscribe();
 
     return () => {
       cancelled = true;
+      if (pending) clearTimeout(pending);
       supabase.removeChannel(channel);
     };
   }, [siteIds.join(','), seeAll, relyOnRls, scopeLoading]);
