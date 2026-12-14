@@ -358,7 +358,9 @@ function ScoreHero({ score, level, isLive, periodLabel, peerPercentile, modules,
               ) : (
                 <>
                   <LiveBadge isLive={isLive} isRealData={isRealData} />
-                  <DataSourceBadge isRealData={isRealData} size="sm" />
+                  {/* "Offline" next to a pulsing "Live" contradicted itself:
+                      the source badge stays for live data and for demo data. */}
+                  {(isLive || !isRealData) && <DataSourceBadge isRealData={isRealData} size="sm" />}
                 </>
               )}
             </div>
@@ -638,8 +640,12 @@ const EnergyCard = ({ status, enabled, onClick, powerData, averageData, threshol
                   {Math.abs(powerDelta).toFixed(1)}%
                 </span>
               </div>
+            ) : avgPower != null ? (
+              /* Offline now, but the period has readings: show its average
+                 instead of a "Computing..." that never finished. */
+              <div className="text-xs font-medium text-slate-600 mb-1">Avg {periodLabel}: <span className="font-bold text-gray-700">{formatMaybe(avgPower, 1)} kW</span></div>
             ) : (
-              <div className="text-xs font-medium text-slate-600 mb-1">Computing period average...</div>
+              <div className="text-xs font-medium text-slate-600 mb-1">No readings in this period</div>
             )}
 
             {threshold && (
