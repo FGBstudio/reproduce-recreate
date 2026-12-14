@@ -14,7 +14,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
-import { CO2_THRESHOLDS, computeAirIndex } from '@/lib/airQuality';
+import { computeAirIndex, AIR_THRESHOLD_DEFAULTS, type AirThresholds } from '@/lib/airQuality';
 
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -264,6 +264,17 @@ export function usePortfolioAirTrend(siteIds: string[], enabled: boolean, tzBySi
         const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
         months.push({ month: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, label: MONTH_LABELS[d.getMonth()] });
       }
+      // Each site is scored with ITS thresholds (Settings form); sites that
+      // never saved any use the defaults. Columns left empty stay default.
+      const thRows = await fetchAll<AirThresholds & { site_id: string }>((a, b) =>
+        supabase!
+          .from('site_thresholds')
+          .select('site_id, air_co2_warning_ppm, air_co2_critical_ppm, air_voc_warning_ppb, air_pm25_warning_ugm3, air_pm10_warning_ugm3, air_co_warning_ppm, air_o3_warning_ppb')
+          .in('site_id', siteIds)
+          .range(a, b),
+      );
+      const thBySite = new Map(thRows.map(r => [r.site_id, r as AirThresholds]));
+
       const perSite: AirTrends['perSite'] = {};
       for (const [sid, bySite] of acc) {
         perSite[sid] = months.map(({ month }) => {
@@ -271,7 +282,7 @@ export function usePortfolioAirTrend(siteIds: string[], enabled: boolean, tzBySi
           if (!byMetric) return null;
           const metricAvgs: Record<string, number> = {};
           for (const [m, e] of byMetric) metricAvgs[m] = e.s / e.n;
-          return computeAirIndex(metricAvgs)?.score ?? null;
+          return computeAirIndex(metricAvgs, { thresholds: thBySite.get(sid) })?.score ?? null;
         });
       }
       const monthly12: AirTrends['monthly12'] = months.map(({ month, label }, i) => {
@@ -321,13 +332,16 @@ export function usePortfolioAirTrend(siteIds: string[], enabled: boolean, tzBySi
         cell.set(r.metric, e);
         if (isCo2(r.metric)) {
           const c = comp.get(r.site_id) || { good: 0, warn: 0, crit: 0 };
-          if (v <= CO2_THRESHOLDS.good) c.good++;
-          else if (v <= CO2_THRESHOLDS.moderate) c.warn++;
+          const sth = thBySite.get(r.site_id);
+          const warnPpm = sth?.air_co2_warning_ppm ?? AIR_THRESHOLD_DEFAULTS.air_co2_warning_ppm;
+          const critPpm = sth?.air_co2_critical_ppm ?? AIR_THRESHOLD_DEFAULTS.air_co2_critical_ppm;
+          if (v <= warnPpm) c.good++;
+          else if (v <= critPpm) c.warn++;
           else c.crit++;
           comp.set(r.site_id, c);
           if (hour >= OPEN_FROM && hour < OPEN_TO) {
             openSum += v; openN++;
-            if (v <= CO2_THRESHOLDS.good) openGood++;
+            if (v <= warnPpm) openGood++;
           }
         }
       }
