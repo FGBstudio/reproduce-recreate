@@ -40,10 +40,15 @@ export function useEnergyScope() {
   };
 }
 
+/** Same window the energy cards already use to call a site stale. */
+const TWO_DAYS_MS = 2 * 24 * 3600e3;
+
 /**
- * Whether a site is transmitting energy readings, for a user who may not
- * read the readings themselves. Asks the database only for the time of the
- * last reading (`site_energy_last_seen`), never for a value.
+ * Whether a site's energy meters are transmitting, for a user who may not
+ * read the readings. Uses what is already there: `devices.last_seen`, which
+ * every user can read for their sites and which the ingestion keeps up to
+ * date. (`devices.status` is NOT used: on the meters loaded in batches it
+ * stays "offline" while data arrives.) Same 2-day rule as the energy cards.
  * null = unknown (loading, error, or not asked).
  */
 export function useSiteEnergyLive(siteId: string | null | undefined, enabled: boolean): boolean | null {
@@ -54,13 +59,18 @@ export function useSiteEnergyLive(siteId: string | null | undefined, enabled: bo
     refetchInterval: 10 * 60 * 1000,
     retry: 1,
     queryFn: async (): Promise<string | null> => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data: ts, error } = await (supabase as any).rpc("site_energy_last_seen", { _site_id: siteId });
+      const { data: rows, error } = await supabase
+        .from("devices")
+        .select("last_seen")
+        .eq("site_id", siteId!)
+        .eq("device_type", "energy_monitor")
+        .not("last_seen", "is", null)
+        .order("last_seen", { ascending: false })
+        .limit(1);
       if (error) throw error;
-      return (ts as string | null) ?? null;
+      return (rows?.[0]?.last_seen as string | undefined) ?? null;
     },
   });
   if (!enabled || data === undefined) return null;
-  // Meters loaded in batches arrive some hours late: 12 h, as elsewhere.
-  return data !== null && Date.now() - new Date(data).getTime() < 12 * 3600e3;
+  return data !== null && Date.now() - new Date(data).getTime() < TWO_DAYS_MS;
 }

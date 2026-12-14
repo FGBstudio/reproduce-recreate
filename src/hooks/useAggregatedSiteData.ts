@@ -163,7 +163,7 @@ async function fetchAggregatedDataForSites(allSiteIds: string[]): Promise<FetchR
   // ---------------------------------------------------------------------------
   // 1) Fetch devices for these sites (all categories)
   // ---------------------------------------------------------------------------
-  let allDevices: { id: string; site_id: string; category: string | null; device_type: string }[] = [];
+  let allDevices: { id: string; site_id: string; category: string | null; device_type: string; last_seen: string | null }[] = [];
   const batchSize = 50;
   for (let i = 0; i < siteIds.length; i += batchSize) {
     const batch = siteIds.slice(i, i + batchSize);
@@ -171,7 +171,7 @@ async function fetchAggregatedDataForSites(allSiteIds: string[]): Promise<FetchR
     // failed batch must fail the query instead of shrinking the totals.
     const data = await readAll(() => supabase!
       .from('devices')
-      .select('id, site_id, category, device_type')
+      .select('id, site_id, category, device_type, last_seen')
       .in('site_id', batch)
       .order('id'));
     allDevices = allDevices.concat(data as any[]);
@@ -370,6 +370,7 @@ async function fetchAggregatedDataForSites(allSiteIds: string[]): Promise<FetchR
   // ---------------------------------------------------------------------------
   // 4) ONLINE STATUS + STALENESS: check latest timestamps per site
   // ---------------------------------------------------------------------------
+  const lastSeenBySite: Record<string, string> = {};
   try {
     // Fetch latest ts per site from both tables (batched)
     const batchSizeOnline = 50;
@@ -408,6 +409,28 @@ async function fetchAggregatedDataForSites(allSiteIds: string[]): Promise<FetchR
       processRows(el, threeHalfHoursAgo, result.energySeen, result.energyOnline);
       processRows(tl, sixtyMinutesAgo, result.airSeen, result.airOnline);
     }
+    // A user whose ENERGY data is limited (user_energy_scope) gets no
+    // energy_latest rows for most sites, and every energy-only store looked
+    // offline to them. The meters' own `last_seen` (already read above with
+    // the device list, visible to every user of the site) tells whether they
+    // are transmitting, with the same 3h30 window. Used only where
+    // energy_latest returned nothing for the site, so nothing changes for
+    // users who can read the readings.
+    energyDevices.forEach(d => {
+      if (!d.site_id || !d.last_seen || result.energySeen[d.site_id]) return;
+      const ts = new Date(d.last_seen);
+      lastSeenBySite[d.site_id] = lastSeenBySite[d.site_id] && new Date(lastSeenBySite[d.site_id]) > ts ? lastSeenBySite[d.site_id] : d.last_seen;
+    });
+    Object.entries(lastSeenBySite).forEach(([siteId, iso]) => {
+      const ts = new Date(iso);
+      result.energySeen[siteId] = true;
+      const existing = result.latestTs[siteId];
+      if (!existing || ts > new Date(existing)) result.latestTs[siteId] = iso;
+      if (ts >= threeHalfHoursAgo) {
+        result.onlineStatus[siteId] = true;
+        result.energyOnline[siteId] = true;
+      }
+    });
   } catch (e) {
     console.warn('[useAggregatedSiteData] online/staleness query failed:', e);
   }
