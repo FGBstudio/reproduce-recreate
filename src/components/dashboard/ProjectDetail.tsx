@@ -775,6 +775,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
             ...moduleConfig.energy,
             enabled: false,
             showDemo: false,
+            accessLimited: true,
             lockCopy: {
               ...moduleConfig.energy.lockCopy,
               title: 'Energy is not included in your access',

@@ -19,6 +19,8 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { resolveTimezone, getPartsInTz } from "@/lib/timezoneUtils";
 import { useFingerprintVerdict } from "@/hooks/useFingerprintVerdict";
 import { getDemoProfile } from "@/lib/data/demoSiteMocks";
+import { useSiteEnergyLive } from "@/hooks/useEnergyScope";
+import { Lock } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { OverviewMobileView } from "./OverviewMobileView";
 import { useWaterFacade } from "./mobile-dash/useModuleSeries";
@@ -46,7 +48,7 @@ interface ModuleStatus {
 interface OverviewSectionProps {
   project: Project;
   moduleConfig: {
-    energy: { enabled: boolean };
+    energy: { enabled: boolean; accessLimited?: boolean };
     air: { enabled: boolean };
     water: { enabled: boolean };
   };
@@ -117,6 +119,27 @@ const MODULE_PITCH: Record<"energy" | "air" | "water", { title: string; body: st
   air: { title: "You breathe it all day.", body: "CO₂, humidity and particles — measured where your people actually work." },
   water: { title: "You can't save what you don't measure.", body: "Leaks, waste and savings — spotted live, before they hit the bill." },
 };
+
+/** Energy exists on this site but the user may not read it: the card stays
+    locked and shows only whether the site is transmitting. */
+const LimitedEnergyCard = ({ live }: { live: boolean | null }) => (
+  <div className="w-full h-[320px] rounded-xl border border-gray-200 bg-white flex flex-col p-6 text-slate-600">
+    <div className="flex items-center gap-2">
+      <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center text-gray-400"><Zap className="w-5 h-5" /></div>
+      {live != null && <LiveBadge isLive={live} />}
+    </div>
+    <div className="mt-auto">
+      <div className="flex items-center gap-2 text-xl font-semibold text-gray-800 leading-snug mb-2">
+        <Lock className="w-4 h-4 text-gray-400" aria-hidden="true" />
+        Energy
+      </div>
+      <p className="text-sm text-slate-500 leading-relaxed">
+        {live === true ? "This site is sending energy readings. " : live === false ? "No recent energy readings from this site. " : ""}
+        Energy data is not included in your access.
+      </p>
+    </div>
+  </div>
+);
 
 const DisabledModuleCard = ({ module, icon }: { module: "energy" | "air" | "water"; icon: React.ReactNode }) => {
   const pitch = MODULE_PITCH[module];
@@ -325,14 +348,18 @@ function LiveBadge({ isLive, isRealData = true }: { isLive: boolean; isRealData?
   );
 }
 
-function ScoreHero({ score, level, isLive, periodLabel, peerPercentile, modules, onModuleClick, className = "", isRealData, alertStatus, notInstalled, certCount, onAwardClick, isDemoSite }: any) {
+function ScoreHero({ score, level, isLive, periodLabel, peerPercentile, modules, onModuleClick, className = "", isRealData, alertStatus, notInstalled, certCount, onAwardClick, isDemoSite, limitedOnly, limitedLive }: any) {
   const tokens = STATUS_TOKENS[level];
   const animatedScore = useCountUp(score, 1100);
   const handleModClick = useCallback((mod: "energy" | "air" | "water") => () => onModuleClick?.(mod), [onModuleClick]);
   // Store senza dispositivi ma con certificazione: parole giuste al posto
   // di "No Data · 0/100" (rev 14/09)
-  const headline = notInstalled ? (certCount > 0 ? "Certified" : "Not monitored") : tokens.word;
-  const headlineColor = notInstalled ? (certCount > 0 ? "text-[#006367]" : "text-slate-500") : tokens.textColor;
+  // limitedOnly: the only monitored module is one this user may not read.
+  // The site's real state is shown (Monitored / Offline), never a score.
+  const headline = limitedOnly ? (limitedLive ? "Monitored" : "Offline")
+    : notInstalled ? (certCount > 0 ? "Certified" : "Not monitored") : tokens.word;
+  const headlineColor = limitedOnly ? (limitedLive ? "text-[#006367]" : "text-slate-500")
+    : notInstalled ? (certCount > 0 ? "text-[#006367]" : "text-slate-500") : tokens.textColor;
 
   return (
     <Card className={`@container relative overflow-hidden bg-white border ${getStatusBorderColor(level)} shadow-sm transition-all hover:shadow-md ${className}`}>
@@ -348,7 +375,7 @@ function ScoreHero({ score, level, isLive, periodLabel, peerPercentile, modules,
       <div className={`relative flex flex-col @[720px]:flex-row @[720px]:items-center justify-between gap-4 @[860px]:gap-8 px-4 md:px-8 py-4 md:py-8 h-full`}>
         {/* ── LEFT: Ring + status text ── */}
         <div className="flex items-center gap-4 md:gap-6 flex-1 min-w-0">
-          <ScoreRing score={score} level={level} animatedScore={animatedScore} dash={notInstalled} />
+          <ScoreRing score={score} level={level} animatedScore={animatedScore} dash={notInstalled || limitedOnly} />
           <div className="min-w-0">
             <div className="flex items-center gap-2 mb-1 flex-wrap">
               <span className="text-[11px] md:text-[11px] uppercase tracking-widest text-[#006367] font-semibold">{periodLabel}</span>
@@ -367,7 +394,12 @@ function ScoreHero({ score, level, isLive, periodLabel, peerPercentile, modules,
             <div className={`font-semibold leading-none tracking-tight ${headlineColor}`} style={{ fontSize: "clamp(28px, 6cqw, 56px)" }}>
               {headline}
             </div>
-            {notInstalled ? (
+            {limitedOnly ? (
+              <div className="text-[14px] md:text-[16px] text-[#006367] mt-1.5 md:mt-2 leading-snug">
+                {limitedLive ? "This site is sending energy readings. " : "No recent energy readings from this site. "}
+                Energy data is not included in your access.
+              </div>
+            ) : notInstalled ? (
               <div className="text-[14px] md:text-[16px] text-[#006367] mt-1.5 md:mt-2 leading-snug">
                 {certCount > 0
                   ? `This store carries ${certCount} building certification${certCount === 1 ? "" : "s"} — monitoring devices are not installed yet.`
@@ -1103,7 +1135,13 @@ export const OverviewSection = ({ project, moduleConfig, timePeriod, dateRange, 
   /* Zero installazioni: nessun modulo monitorato. Niente badge Offline/Demo
      e niente "No Data · 0/100": sono fuori luogo per uno store che ha solo
      la certificazione (rev 14/09). */
-  const nothingMonitored = !moduleConfig.energy.enabled && !moduleConfig.air.enabled && !moduleConfig.water.enabled;
+  // Energy the user may not read: the module is locked, but the site IS
+  // monitored - its real Live/Offline state comes from the time of the last
+  // reading only (no values).
+  const energyLimited = !!moduleConfig.energy.accessLimited;
+  const energyLive = useSiteEnergyLive(project.siteId, energyLimited);
+  const limitedOnly = energyLimited && overallStatus.level === 'NO_DATA';
+  const nothingMonitored = !energyLimited && !moduleConfig.energy.enabled && !moduleConfig.air.enabled && !moduleConfig.water.enabled;
 
   // ── Vista mobile: sezioni immersive a scorrimento ──
   // Biforca SOLO la presentazione: tutti i valori qui sotto sono gli stessi
@@ -1132,6 +1170,8 @@ export const OverviewSection = ({ project, moduleConfig, timePeriod, dateRange, 
         air={airStatus}
         water={waterStatus}
         moduleConfig={moduleConfig}
+        energyLimited={energyLimited}
+        energyLive={energyLive}
         power={{
           total: realPower ? powerLatest.totalGeneral : undefined,
           hvac: hasBreakdown ? powerLatest.hvac : undefined,
@@ -1204,9 +1244,11 @@ export const OverviewSection = ({ project, moduleConfig, timePeriod, dateRange, 
           className="lg:flex-[2] min-w-0 w-full"
           score={overallStatus.score}
           level={overallStatus.level}
-          isLive={overallStatus.isLive}
+          isLive={overallStatus.isLive || (energyLimited && energyLive === true)}
+          limitedOnly={limitedOnly}
+          limitedLive={energyLive === true}
           periodLabel={periodLabel}
-          isRealData={liveData.isRealData || powerLatest.isRealData}
+          isRealData={liveData.isRealData || powerLatest.isRealData || (energyLimited && energyLive === true)}
           alertStatus={alertStatus}
           timePeriod={timePeriod}
           modules={{
@@ -1231,12 +1273,12 @@ export const OverviewSection = ({ project, moduleConfig, timePeriod, dateRange, 
       
       {/* ── 3 EXECUTIVE CARDS ── */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-4">
-        <EnergyCard
+        {energyLimited ? <LimitedEnergyCard live={energyLive} /> : <EnergyCard
           status={energyStatus} enabled={moduleConfig.energy.enabled} onClick={moduleConfig.energy.enabled ? () => onNavigate && onNavigate("energy") : undefined}
           powerData={powerLatest} averageData={energyAverages} threshold={thresholds?.energy_power_limit_kw} periodLabel={periodLabel} project={project} benchmarkMatrix={benchmarkMatrix}
           isFlipped={flippedCards.energy} onToggleFlip={(e: React.MouseEvent) => toggleFlip('energy', e)}
           timePeriod={timePeriod}
-        />
+        />}
         <AirCard
           status={airStatus} enabled={moduleConfig.air.enabled} project={project} onClick={moduleConfig.air.enabled ? () => onNavigate && onNavigate("air") : undefined}
           liveData={liveData} averageMetrics={airAverages} periodLabel={periodLabel} thresholds={thresholds}

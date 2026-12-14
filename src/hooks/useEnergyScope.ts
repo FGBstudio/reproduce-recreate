@@ -39,3 +39,28 @@ export function useEnergyScope() {
       siteIds === null || (!!siteId && siteIds.includes(siteId)),
   };
 }
+
+/**
+ * Whether a site is transmitting energy readings, for a user who may not
+ * read the readings themselves. Asks the database only for the time of the
+ * last reading (`site_energy_last_seen`), never for a value.
+ * null = unknown (loading, error, or not asked).
+ */
+export function useSiteEnergyLive(siteId: string | null | undefined, enabled: boolean): boolean | null {
+  const { data } = useQuery({
+    queryKey: ["site-energy-last-seen", siteId],
+    enabled: enabled && !!siteId,
+    staleTime: 5 * 60 * 1000,
+    refetchInterval: 10 * 60 * 1000,
+    retry: 1,
+    queryFn: async (): Promise<string | null> => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data: ts, error } = await (supabase as any).rpc("site_energy_last_seen", { _site_id: siteId });
+      if (error) throw error;
+      return (ts as string | null) ?? null;
+    },
+  });
+  if (!enabled || data === undefined) return null;
+  // Meters loaded in batches arrive some hours late: 12 h, as elsewhere.
+  return data !== null && Date.now() - new Date(data).getTime() < 12 * 3600e3;
+}

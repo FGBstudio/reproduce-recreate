@@ -581,6 +581,11 @@ const translations: Record<string, Record<Language, string>> = {
   'ovm.explain': { en: 'Data explained', it: 'Dati spiegati', fr: 'Données expliquées', es: 'Datos explicados', zh: '数据解读' },
   'ovm.awards': { en: 'Awards', it: 'Premi', fr: 'Labels', es: 'Sellos', zh: '认证' },
   'ovm.module_not_installed': { en: 'Module not installed at this site', it: 'Modulo non installato in questo sito', fr: 'Module non installé sur ce site', es: 'Módulo no instalado en este sitio', zh: '该站点未安装此模块' },
+  'ovm.monitored': { en: 'Monitored', it: 'Monitorato', fr: 'Surveillé', es: 'Monitorizado', zh: '监测中' },
+  'ovm.offline_word': { en: 'Offline', it: 'Offline', fr: 'Hors ligne', es: 'Sin conexión', zh: '离线' },
+  'ovm.energy_limited_sub': { en: 'Energy data is not included in your access', it: 'I dati di energia non sono inclusi nel tuo accesso', fr: "Les données d'énergie ne sont pas incluses dans votre accès", es: 'Los datos de energía no están incluidos en tu acceso', zh: '您的权限不包含能源数据' },
+  'ovm.energy_limited_row': { en: 'Energy · {s} · not in your access', it: 'Energia · {s} · non nel tuo accesso', fr: 'Énergie · {s} · hors de votre accès', es: 'Energía · {s} · fuera de tu acceso', zh: '能源 · {s} · 不在您的权限内' },
+  'ovm.live_word': { en: 'Live', it: 'Live', fr: 'En direct', es: 'En vivo', zh: '实时' },
   'ovm.not_monitored_row': { en: '{m} · not monitored', it: '{m} · non monitorato', fr: '{m} · non surveillé', es: '{m} · no monitorizado', zh: '{m} · 未监测' },
 
   // ── Foglio «Dati spiegati» (brief §5.5 + contenuti §7). Le soglie non

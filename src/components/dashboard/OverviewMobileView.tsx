@@ -80,6 +80,9 @@ interface OverviewMobileViewProps {
   sensorHealth?: { score: number; offline: number; flatline: number; flapping: number; offlineNames: string[] };
   /** Store senza dispositivi: hero con parole giuste al posto di 0/100 */
   notInstalled?: boolean;
+  /** Energy exists but this user may not read it: locked row + real state */
+  energyLimited?: boolean;
+  energyLive?: boolean | null;
   /** Certificazioni edificio ottenute (pill Award) */
   certCount?: number;
   verdictHeadline?: string;
@@ -575,7 +578,7 @@ const ModuleScreen = ({
 
 export const OverviewMobileView = ({
   siteName, city, outdoorTemp, outdoorHumidity, periodLabel, overall, energy, air, water, moduleConfig,
-  power, energyAvgKw, energyLimitKw, airMetrics, waterFlow, waterFacade, alerts, sensorHealth, notInstalled, certCount = 0,
+  power, energyAvgKw, energyLimitKw, airMetrics, waterFlow, waterFacade, alerts, sensorHealth, notInstalled, energyLimited, energyLive, certCount = 0,
   verdictHeadline, isRealData, onNavigate, onExit, deviceGroups, certifications, certTopLevel, certDetails,
 }: OverviewMobileViewProps) => {
   const { t, language } = useLanguage();
@@ -746,12 +749,16 @@ export const OverviewMobileView = ({
         {/* 1 · cuore: giudizio grande, motivo, scala a tacche */}
         <div className="mt-8">
           <div style={{ fontSize: 62, fontWeight: 300, lineHeight: 1.02, letterSpacing: "-0.01em" }}>
-            {notInstalled ? (certCount > 0 ? t("ovm.certified") : t("ovm.not_monitored")) : t(VERDICT_KEY[overall.level])}
+            {energyLimited && overall.level === "NO_DATA"
+              ? t(energyLive ? "ovm.monitored" : "ovm.offline_word")
+              : notInstalled ? (certCount > 0 ? t("ovm.certified") : t("ovm.not_monitored")) : t(VERDICT_KEY[overall.level])}
           </div>
           <div className="flex items-center gap-2 text-[12.5px] opacity-85 mt-2.5">
             {ReasonIcon && !notInstalled && <ReasonIcon className="w-4 h-4 shrink-0" style={{ color: heroTone.acc }} aria-hidden="true" />}
             <span>
-              {notInstalled
+              {energyLimited && overall.level === "NO_DATA"
+                ? t("ovm.energy_limited_sub")
+                : notInstalled
                 ? (certCount > 0 ? tn("ovm.certs_no_monitoring", certCount) : t("ovm.no_devices"))
                 : (verdictHeadline || t("ovm.overall_line").replace("{s}", String(overall.score)))}
             </span>
@@ -840,7 +847,9 @@ export const OverviewMobileView = ({
       </section>
 
       {/* ── 2 · ENERGY (riga compatta se non installato, brief §5.3) ── */}
-      {modules[0].state === "not_installed" ? (
+      {energyLimited ? (
+        <NotMonitoredRow text={t("ovm.energy_limited_row").replace("{s}", t(energyLive ? "ovm.live_word" : "ovm.offline_word"))} />
+      ) : modules[0].state === "not_installed" ? (
         <NotMonitoredRow text={t("ovm.not_monitored_row").replace("{m}", t("ovm.energy"))} />
       ) : (
       <ModuleScreen

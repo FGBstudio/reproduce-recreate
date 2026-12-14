@@ -35,6 +35,9 @@ export type ModuleType = 'energy' | 'air' | 'water' | 'certification';
 export interface ModuleConfig {
   enabled: boolean;
   showDemo: boolean;
+  /** Set by the site page when the module exists but this USER may not read
+      its data (user_energy_scope): locked, with the real Live/Offline state. */
+  accessLimited?: boolean;
   lockCopy: {
     title: string;
     description: string;
