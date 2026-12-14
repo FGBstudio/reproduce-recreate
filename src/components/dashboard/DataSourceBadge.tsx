@@ -3,20 +3,24 @@
  */
 
 import { Badge } from "@/components/ui/badge";
-import { Radio, Database } from "lucide-react";
+import { Radio, Database, CircleSlash } from "lucide-react";
+import { isSupabaseConfigured } from "@/lib/supabase";
 
 interface DataSourceBadgeProps {
   isRealData: boolean;
   isLoading?: boolean;
   className?: string;
   size?: "sm" | "md";
+  /** true on showcase sites, whose numbers really are demonstration data */
+  demo?: boolean;
 }
 
 export const DataSourceBadge = ({ 
   isRealData, 
   isLoading = false, 
   className = "",
-  size = "sm"
+  size = "sm",
+  demo = false,
 }: DataSourceBadgeProps) => {
   // min-w + justify-center: il badge passa da Loading a Live/Demo con testi di
   // larghezza diversa — senza larghezza riservata gli elementi accanto slittano
@@ -47,6 +51,20 @@ export const DataSourceBadge = ({
           <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
         </span>
         Live
+      </Badge>
+    );
+  }
+
+  // A real site without readings is NOT a demo: nothing is being simulated,
+  // the series are empty. "Demo" is only for showcase sites and for the
+  // local demo mode (no database configured).
+  if (isSupabaseConfigured && !demo) {
+    return (
+      <Badge
+        className={`${sizeClasses} bg-gray-100 text-muted-foreground border border-gray-200 font-medium uppercase tracking-wider ${className}`}
+      >
+        <CircleSlash className="w-2.5 h-2.5" />
+        No data
       </Badge>
     );
   }

@@ -39,6 +39,7 @@ import { OverviewSection } from "./OverviewSection";
 import MobileModuleDashboard from "./mobile-dash/MobileModuleDashboard";
 import CertificationsMobile from "./mobile-dash/CertificationsMobile";
 import { DataSourceBadge } from "./DataSourceBadge";
+import { useEnergyScope } from "@/hooks/useEnergyScope";
 import { AirDeviceSelector } from "@/components/dashboard/AirDeviceSelector";
 import { useDevices, useLatestTelemetry, useTimeseries, useEnergyTimeseries, useEnergyLatest, useWeatherTimeseries, parseTimestamp, sumPointsAsKwh, type ApiTimeseriesPoint } from "@/lib/api";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
@@ -763,14 +764,30 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
     [siteDevices, WATER_DEVICE_TYPES]
   );
 
+  // Per-user energy limit: on a site outside the user's energy list the
+  // module is locked with an explicit notice, and never offers a demo.
+  const energyScope = useEnergyScope();
+  const energyBlockedForUser = !demoProfile && !energyScope.canSeeEnergy(project?.siteId);
   const resolvedModuleConfig = useMemo(
     () => ({
-      energy: { ...moduleConfig.energy, enabled: moduleConfig.energy.enabled || inferredHasEnergy },
+      energy: energyBlockedForUser
+        ? {
+            ...moduleConfig.energy,
+            enabled: false,
+            showDemo: false,
+            lockCopy: {
+              ...moduleConfig.energy.lockCopy,
+              title: 'Energy is not included in your access',
+              description: 'Your account can see energy data only for selected sites. Certifications and air quality are available for this site. Contact FGB to change your access.',
+              ctaLabel: 'Contact FGB',
+            },
+          }
+        : { ...moduleConfig.energy, enabled: moduleConfig.energy.enabled || inferredHasEnergy },
       air: { ...moduleConfig.air, enabled: moduleConfig.air.enabled || inferredHasAir },
       water: { ...moduleConfig.water, enabled: moduleConfig.water.enabled || inferredHasWater },
       certification: { enabled: true, ...(moduleConfig?.certification || {}) },
     }),
-    [moduleConfig, inferredHasEnergy, inferredHasAir, inferredHasWater]
+    [moduleConfig, inferredHasEnergy, inferredHasAir, inferredHasWater, energyBlockedForUser]
   );
   const airMetrics = useMemo(
     () => [
@@ -4673,7 +4690,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                               )}
                             </p>
                           </div>
-                          <DataSourceBadge isRealData={realTimeEnergy.isRealData} isLoading={realTimeEnergy.isLoading} />
+                          <DataSourceBadge isRealData={realTimeEnergy.isRealData} isLoading={realTimeEnergy.isLoading} demo={!!demoProfile} />
                         </div>
                         
                         <div className="flex items-center gap-2">

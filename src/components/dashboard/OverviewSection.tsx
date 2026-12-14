@@ -325,7 +325,7 @@ function LiveBadge({ isLive, isRealData = true }: { isLive: boolean; isRealData?
   );
 }
 
-function ScoreHero({ score, level, isLive, periodLabel, peerPercentile, modules, onModuleClick, className = "", isRealData, alertStatus, notInstalled, certCount, onAwardClick }: any) {
+function ScoreHero({ score, level, isLive, periodLabel, peerPercentile, modules, onModuleClick, className = "", isRealData, alertStatus, notInstalled, certCount, onAwardClick, isDemoSite }: any) {
   const tokens = STATUS_TOKENS[level];
   const animatedScore = useCountUp(score, 1100);
   const handleModClick = useCallback((mod: "energy" | "air" | "water") => () => onModuleClick?.(mod), [onModuleClick]);
@@ -360,7 +360,7 @@ function ScoreHero({ score, level, isLive, periodLabel, peerPercentile, modules,
                   <LiveBadge isLive={isLive} isRealData={isRealData} />
                   {/* "Offline" next to a pulsing "Live" contradicted itself:
                       the source badge stays for live data and for demo data. */}
-                  {(isLive || !isRealData) && <DataSourceBadge isRealData={isRealData} size="sm" />}
+                  {(isLive || !isRealData) && <DataSourceBadge isRealData={isRealData} size="sm" demo={isDemoSite} />}
                 </>
               )}
             </div>
@@ -1200,6 +1200,7 @@ export const OverviewSection = ({ project, moduleConfig, timePeriod, dateRange, 
         {/* Niente h-full sui figli: con items-stretch e' proprio l'height
             esplicita a impedire l'allineamento dei bordi inferiori. */}
         <ScoreHero
+          isDemoSite={!!getDemoProfile(project)}
           className="lg:flex-[2] min-w-0 w-full"
           score={overallStatus.score}
           level={overallStatus.level}
