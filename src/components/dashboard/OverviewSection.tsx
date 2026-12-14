@@ -1164,7 +1164,7 @@ export const OverviewSection = ({ project, moduleConfig, timePeriod, dateRange, 
             device: a.deviceName ?? undefined,
             ago: a.timestamp ? (() => {
               const min = Math.max(0, Math.round((Date.now() - new Date(a.timestamp).getTime()) / 60000));
-              return min < 60 ? `${min} min` : min < 2880 ? `${Math.round(min / 60)} h` : `${Math.round(min / 1440)} gg`;
+              return min < 60 ? `${min} min` : min < 2880 ? `${Math.round(min / 60)} h` : `${Math.round(min / 1440)} d`;
             })() : undefined,
             severity: a.severity,
           })),

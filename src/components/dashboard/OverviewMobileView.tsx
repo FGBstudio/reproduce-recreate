@@ -983,7 +983,8 @@ export const OverviewMobileView = ({
           icon={Award} label={t("ovm.cta_cert").replace(" →", "")}
           buildingClass="bg-gradient-to-b from-[#7d8a8f] to-[#5c696e]"
           verdict={t("ovm.certified")}
-          scoreLine={tn("ovm.active_certs", certifications.length)}
+          /* same count as the Awards figure in the header (achieved certifications) */
+          scoreLine={tn("ovm.active_certs", certCount > 0 ? certCount : certifications.length)}
           onExplain={() => setExplainTab("leed")}
           explainLabel={t("ovm.explain")}
           values={certDetails && certDetails.filter(c => c.level).length > 0

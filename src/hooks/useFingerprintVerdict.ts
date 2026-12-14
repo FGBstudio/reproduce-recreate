@@ -70,11 +70,23 @@ export function useFingerprintVerdict(input: FingerprintVerdictInput): Fingerpri
   const { data } = useQuery<FingerprintVerdict>({
     queryKey: ["fingerprint-verdict", sig],
     enabled,
-    staleTime: 5 * 60 * 1000,
-    refetchInterval: 10 * 60 * 1000,
+    // The sentence is written by a language model, so two calls with the same
+    // inputs word it differently. One wording per situation: it is asked once
+    // per signature, remembered on the device for 12 hours, and asked again
+    // only when the situation (the signature) changes.
+    staleTime: Infinity,
     refetchOnWindowFocus: false,
     retry: 1,
     queryFn: async () => {
+      const cacheKey = `fgb-verdict:${input.siteId}`;
+      try {
+        const c = JSON.parse(localStorage.getItem(cacheKey) || "null");
+        if (c && c.sig === sig && Date.now() - c.at < 12 * 3600e3 && c.v?.headline && c.v?.reason && c.v?.tone) return c.v as FingerprintVerdict;
+      } catch { /* unreadable cache: ask again */ }
+      const remember = (v: FingerprintVerdict) => {
+        try { localStorage.setItem(cacheKey, JSON.stringify({ sig, at: Date.now(), v })); } catch { /* storage full or blocked */ }
+        return v;
+      };
       // Audit A2: la funzione ora pretende un UTENTE autenticato — la anon
       // key come Bearer non basta più. functions.invoke allega da solo il
       // token della sessione corrente.
@@ -90,7 +102,7 @@ export function useFingerprintVerdict(input: FingerprintVerdictInput): Fingerpri
       });
       if (error) throw new Error(error.message || "invoke_failed");
       if (!json?.headline || !json?.reason || !json?.tone) throw new Error("invalid_response");
-      return json as FingerprintVerdict;
+      return remember(json as FingerprintVerdict);
     },
   });
 

@@ -49,7 +49,7 @@ export const alertModuleOf = (metric?: string): "energy" | "water" | "air" =>
 export const agoLabel = (ts?: string): string | undefined => {
   if (!ts) return undefined;
   const min = Math.max(0, Math.round((Date.now() - new Date(ts).getTime()) / 60000));
-  return min < 60 ? `${min} min` : min < 2880 ? `${Math.round(min / 60)} h` : `${Math.round(min / 1440)} gg`;
+  return min < 60 ? `${min} min` : min < 2880 ? `${Math.round(min / 60)} h` : `${Math.round(min / 1440)} d`;
 };
 
 const MODULE_WORD: Record<ReturnType<typeof alertModuleOf>, string> = {
