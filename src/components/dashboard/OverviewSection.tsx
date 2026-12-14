@@ -282,7 +282,7 @@ function TrackBar({ score, level }: { score: number; level: StatusLevel }) {
       <div className="h-[4px] md:h-[6px] w-full max-w-[200px] md:max-w-[280px] rounded-full bg-[#E4F3F3] overflow-hidden">
         <div className={`h-full rounded-full ${tokens.trackColor}`} style={{ width: mounted ? `${score}%` : "0%", transition: "width 1.2s cubic-bezier(0.16,1,0.3,1)" }} />
       </div>
-      <span className="text-[13px] md:text-[15px] text-[#006367] tabular-nums font-medium">{score} / 100</span>
+      <span className="text-[13px] md:text-[15px] text-[#006367] tabular-nums font-medium whitespace-nowrap">{score} / 100</span>
     </div>
   );
 }
@@ -320,7 +320,7 @@ function ModPill({ icon, label, score, enabled, isLive, level, onClick, infoText
   const tokens = STATUS_TOKENS[level];
   const active = enabled && isLive;
   return (
-    <div className="flex flex-col items-center gap-1.5 md:gap-2 min-w-[72px] @[860px]:min-w-[92px]">
+    <div className="flex flex-col items-center gap-1.5 md:gap-2 min-w-[72px] @[1240px]:min-w-[92px]">
       <button onClick={onClick} disabled={!onClick} className={`flex flex-col items-center gap-1.5 md:gap-2 group ${onClick ? "cursor-pointer" : "cursor-default"}`}>
       <div className={`w-[56px] h-[56px] md:w-[72px] md:h-[72px] rounded-[14px] md:rounded-[18px] flex items-center justify-center border transition-all duration-200 ${active ? `${tokens.modIconBg} ${tokens.modIconText} border-transparent group-hover:scale-105` : "bg-gray-50 text-slate-600 border-gray-100"}`}>
         {icon}
@@ -372,7 +372,11 @@ function ScoreHero({ score, level, isLive, periodLabel, peerPercentile, modules,
           filter: "blur(6px)",
         }}
       />
-      <div className={`relative flex flex-col @[720px]:flex-row @[720px]:items-center justify-between gap-4 @[860px]:gap-8 px-4 md:px-8 py-4 md:py-8 h-full`}>
+      {/* Side by side only from 1000px of CARD width: the five pills need
+          ~460px and the ring + text ~420px. At 720px the text was left with
+          ~100px and ran under the pills (seen 14/12/2026 on a narrowed
+          desktop window). Wider gaps only from 1240px. */}
+      <div className={`relative flex flex-col @[1000px]:flex-row @[1000px]:items-center justify-between gap-4 @[1240px]:gap-8 px-4 md:px-8 py-4 md:py-8 h-full`}>
         {/* ── LEFT: Ring + status text ── */}
         <div className="flex items-center gap-4 md:gap-6 flex-1 min-w-0">
           <ScoreRing score={score} level={level} animatedScore={animatedScore} dash={notInstalled || limitedOnly} />
@@ -419,13 +423,13 @@ function ScoreHero({ score, level, isLive, periodLabel, peerPercentile, modules,
         </div>
 
         {/* ── DIVIDER (xl+) ── */}
-        <div className="hidden @[720px]:block w-px h-32 bg-[#a0d5d6]/40 flex-shrink-0" aria-hidden="true" />
+        <div className="hidden @[1000px]:block w-px h-32 bg-[#a0d5d6]/40 flex-shrink-0" aria-hidden="true" />
 
         {/* ── RIGHT: Module pills + Alerts ── */}
-        <div className="flex flex-wrap items-center justify-center @[720px]:justify-end gap-3 @[860px]:gap-6 pb-2 @[720px]:pb-0">
+        <div className="flex flex-wrap items-center justify-center @[1000px]:justify-end gap-3 @[1240px]:gap-6 pb-2 @[1000px]:pb-0">
           {/* Award per primo (rev 14/09): certificazioni edificio ottenute,
               stessa grafica delle altre pill, click -> sezione certificazioni */}
-          <div className="flex flex-col items-center gap-1.5 md:gap-2 min-w-[72px] @[860px]:min-w-[92px]">
+          <div className="flex flex-col items-center gap-1.5 md:gap-2 min-w-[72px] @[1240px]:min-w-[92px]">
             <button onClick={onAwardClick} disabled={!onAwardClick} className={`flex flex-col items-center gap-1.5 md:gap-2 group ${onAwardClick ? "cursor-pointer" : "cursor-default"}`}>
               <div className={`w-[56px] h-[56px] md:w-[72px] md:h-[72px] rounded-[14px] md:rounded-[18px] flex items-center justify-center border transition-all duration-200 ${certCount > 0 ? "bg-[#E4F3F3] text-[#006367] border-[#a0d5d6]/40 group-hover:scale-105" : "bg-gray-50 text-slate-600 border-gray-100"}`}>
                 <Award className="w-6 h-6 md:w-7 md:h-7" aria-hidden="true" />
@@ -444,7 +448,7 @@ function ScoreHero({ score, level, isLive, periodLabel, peerPercentile, modules,
           <ModSep />
           <ModPill icon={<Droplet className="w-6 h-6 md:w-7 md:h-7" aria-hidden="true" />} label="Water" score={modules.water.score} enabled={modules.water.enabled} isLive={modules.water.isLive} level={level} onClick={modules.water.enabled ? handleModClick("water") : undefined} infoText={MOD_INFO.water} />
           <ModSep />
-          <div className="flex flex-col items-center gap-1.5 md:gap-2 min-w-[72px] @[860px]:min-w-[92px]">
+          <div className="flex flex-col items-center gap-1.5 md:gap-2 min-w-[72px] @[1240px]:min-w-[92px]">
             <div className={`w-[56px] h-[56px] md:w-[72px] md:h-[72px] rounded-[14px] md:rounded-[18px] flex items-center justify-center border transition-all ${alertStatus.hasAlerts ? 'bg-red-50 text-red-600 border-red-100 hover:scale-105' : 'bg-[#E4F3F3] text-[#006367] border-[#a0d5d6]/40'}`}>
               {alertStatus.hasAlerts ? <AlertTriangle className="w-6 h-6 md:w-7 md:h-7" /> : <Activity className="w-6 h-6 md:w-7 md:h-7" />}
             </div>
