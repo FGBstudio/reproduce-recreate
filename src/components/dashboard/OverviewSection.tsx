@@ -385,9 +385,9 @@ function ScoreHero({ score, level, isLive, periodLabel, peerPercentile, modules,
               ) : (
                 <>
                   <LiveBadge isLive={isLive} isRealData={isRealData} />
-                  {/* "Offline" next to a pulsing "Live" contradicted itself:
-                      the source badge stays for live data and for demo data. */}
-                  {(isLive || !isRealData) && <DataSourceBadge isRealData={isRealData} size="sm" demo={isDemoSite} />}
+                  {/* Only when NOT real: with real data the badge said "Live" too,
+                      right next to the Live badge above. */}
+                  {!isRealData && <DataSourceBadge isRealData={isRealData} size="sm" demo={isDemoSite} />}
                 </>
               )}
             </div>
