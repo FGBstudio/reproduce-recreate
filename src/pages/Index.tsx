@@ -17,7 +17,7 @@ import { readIntroMode } from "@/lib/intro/config";
 import { Project, MonitoringType } from "@/lib/data";
 import { useUserScope } from "@/hooks/useUserScope";
 import { useAdminData } from "@/contexts/AdminDataContext";
-import { useAllProjects } from "@/hooks/useRealTimeData";
+import { useAllProjects, mapRegion } from "@/hooks/useRealTimeData";
 import { DashboardLoadingSkeleton } from "@/components/dashboard/DashboardSkeleton";
 import type { ProjectSection } from "@/components/dashboard/SiteMarker";
 
@@ -146,7 +146,10 @@ const Index = () => {
             const project: Project = {
               id: numericId,
               name: site.name,
-              region: site.region || 'EU',
+              // The DB stores "Europe" / "America"; the map only knows the
+              // codes EU / AMER / APAC / MEA. Passing the raw value crashed
+              // the whole app for a single-site user (regions["Europe"]).
+              region: mapRegion(site.region || site.country),
               lat: parseFloat(String(site.lat)) || 0,
               lng: parseFloat(String(site.lng)) || 0,
               address: `${site.address || ''}, ${site.city || ''}, ${site.country || ''}`,

@@ -158,7 +158,7 @@ function calculateAqIndex(co2?: number): string {
 /**
  * Map country/region string to dashboard region code
  */
-function mapRegion(regionOrCountry?: string): string {
+export function mapRegion(regionOrCountry?: string): string {
   if (!regionOrCountry) return 'EU';
 
   const lower = regionOrCountry.toLowerCase();
