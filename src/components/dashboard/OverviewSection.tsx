@@ -7,7 +7,7 @@ import { useCertifications } from "@/hooks/useCertifications";
 import { classifyCertState } from "@/hooks/useCertificationsOverview";
 import { isValidUUID } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
-import { co2ToScore, computeAirIndex } from "@/lib/airQuality";
+import { co2ToScore, computeAirIndex, comfortStatus } from "@/lib/airQuality";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useRealTimeLatestData } from "@/hooks/useRealTimeTelemetry";
@@ -693,7 +693,7 @@ const EnergyCard = ({ status, enabled, onClick, powerData, averageData, threshol
 };
 
 // --- AIR CARD ---
-const AirCard = ({ status, enabled, onClick, liveData, averageMetrics, periodLabel, isFlipped, onToggleFlip, timePeriod, isStale }: any) => {
+const AirCard = ({ status, enabled, onClick, liveData, averageMetrics, periodLabel, isFlipped, onToggleFlip, timePeriod, isStale, thresholds, comfortCriticalAlerts = 0 }: any) => {
   const { t } = useLanguage();
   
   const isToday = timePeriod === 'today';
@@ -721,7 +721,10 @@ const AirCard = ({ status, enabled, onClick, liveData, averageMetrics, periodLab
   // co2ToScore: fonte canonica in lib/airQuality
   const currentScore = isCardStale ? undefined : (typeof status?.score === 'number' ? status.score : undefined);
   // Score medio periodo: stessa formula sintetica multi-parametro applicata alle medie.
-  const avgIndex = averageMetrics ? computeAirIndex(averageMetrics) : null;
+  const avgIndex = averageMetrics ? computeAirIndex(averageMetrics, { thresholds }) : null;
+  // Comfort (temperature / humidity) is judged apart from the air index, but
+  // must not stay hidden behind a good score: flagged right under it.
+  const comfort = isCardStale ? null : comfortStatus(liveData?.isRealData ? liveData.metrics : null, thresholds);
   const avgScore = avgIndex ? avgIndex.score : (typeof avgCo2 === 'number' ? co2ToScore(avgCo2) : undefined);
   const showAvgScore = avgScore != null && currentScore != null && avgScore > 0;
   const scoreDelta = showAvgScore ? currentScore - avgScore : 0;
@@ -784,8 +787,20 @@ const AirCard = ({ status, enabled, onClick, liveData, averageMetrics, periodLab
                 </span>
               </div>
             ) : (
-              <div className="text-xs font-medium text-slate-600 mb-2">Computing period average...</div>
+              <div className="text-xs font-medium text-slate-600 mb-2">{avgScore != null ? <>Avg {periodLabel}: <span className="font-bold text-gray-700">{avgScore}</span></> : 'No readings in this period'}</div>
             )}
+
+            {comfortCriticalAlerts > 0 ? (
+              <div className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-red-50 text-red-600 mb-2">
+                <AlertTriangle className="w-3 h-3" />
+                {comfortCriticalAlerts} critical comfort alert{comfortCriticalAlerts === 1 ? '' : 's'}
+              </div>
+            ) : comfort?.state === 'out' ? (
+              <div className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 mb-2">
+                <AlertTriangle className="w-3 h-3" />
+                Comfort out of range
+              </div>
+            ) : null}
 
             {/* Etichette bande AQI */}
             <div className="mt-2 flex justify-between text-[9px] uppercase tracking-wider">
@@ -961,10 +976,10 @@ export const OverviewSection = ({ project, moduleConfig, timePeriod, dateRange, 
     if (liveData.isStale || !liveData.isRealData) {
       return { score: 0, level: 'NO_DATA' as StatusLevel, isLive: false };
     }
-    const res = computeAirIndex(liveData.metrics);
+    const res = computeAirIndex(liveData.metrics, { thresholds });
     if (!res) return { score: 0, level: 'NO_DATA' as StatusLevel, isLive: false };
     return { score: res.score, level: getStatusLevel(res.score), isLive: true, lastUpdate: liveData.lastUpdate };
-  }, [liveData]);
+  }, [liveData, thresholds]);
 
   const waterStatus = useMemo<ModuleStatus>(() => {
     const flowRate = liveData.isRealData ? liveData.metrics['water.flow_rate'] : undefined;
@@ -1220,7 +1235,8 @@ export const OverviewSection = ({ project, moduleConfig, timePeriod, dateRange, 
         />
         <AirCard
           status={airStatus} enabled={moduleConfig.air.enabled} project={project} onClick={moduleConfig.air.enabled ? () => onNavigate && onNavigate("air") : undefined}
-          liveData={liveData} averageMetrics={airAverages} periodLabel={periodLabel}
+          liveData={liveData} averageMetrics={airAverages} periodLabel={periodLabel} thresholds={thresholds}
+          comfortCriticalAlerts={(alertStatus.alerts || []).filter((a: ThresholdAlert) => a.severity === 'critical' && a.metric?.startsWith('env.')).length}
           isFlipped={flippedCards.air} onToggleFlip={(e: React.MouseEvent) => toggleFlip('air', e)}
           timePeriod={timePeriod} isStale={liveData.isStale}
         />

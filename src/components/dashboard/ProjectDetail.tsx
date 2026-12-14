@@ -42,7 +42,7 @@ import { DataSourceBadge } from "./DataSourceBadge";
 import { AirDeviceSelector } from "@/components/dashboard/AirDeviceSelector";
 import { useDevices, useLatestTelemetry, useTimeseries, useEnergyTimeseries, useEnergyLatest, useWeatherTimeseries, parseTimestamp, sumPointsAsKwh, type ApiTimeseriesPoint } from "@/lib/api";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
-import { co2Level } from "@/lib/airQuality";
+import { co2Level, computeAirIndex, airBand, comfortStatus } from "@/lib/airQuality";
 import { SITE_MATERIAL_SKIN } from "@/lib/siteTheme";
 import SitePatternBackground from "./SitePatternBackground";
 import { useSiteArea } from "@/hooks/useSiteArea";
@@ -4172,7 +4172,8 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
 
   const getAqColor = (aq: string) => {
     switch (aq) {
-      case "EXCELLENT": return "text-emerald-500";
+      case "EXCELLENT": case "VERY GOOD": return "text-emerald-500";
+      case "OK": return "text-amber-500";
       case "GOOD": return "text-emerald-600";
       case "MODERATE": return "text-yellow-500";
       case "POOR": return "text-red-500";
@@ -4184,7 +4185,8 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
 
   const getAqBgColor = (aq: string) => {
     switch (aq) {
-      case "EXCELLENT": return "bg-emerald-500/20 border-emerald-500/30";
+      case "EXCELLENT": case "VERY GOOD": return "bg-emerald-500/20 border-emerald-500/30";
+      case "OK": return "bg-amber-500/20 border-amber-500/30";
       case "GOOD": return "bg-emerald-500/20 border-emerald-500/30";
       case "MODERATE": return "bg-yellow-500/20 border-yellow-500/30";
       case "POOR": return "bg-red-500/20 border-red-500/30";
@@ -5732,41 +5734,22 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                   <div className="w-full grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6">
                     {/* Air Quality Overview Card */}
                     {(() => {
-                      // 1. Calculate base quality from metrics if available
-                      const co2 = activeAirMetrics['iaq.co2'];
-                      const voc = activeAirMetrics['iaq.voc'];
-                      const pm25 = activeAirMetrics['iaq.pm25'];
-                      
-                      let dynamicAq = '—';
-                      if (co2 != null || voc != null || pm25 != null) {
-                        const c = co2 ?? 0;
-                        const v = voc ?? 0;
-                        const p = pm25 ?? 0;
-                        if (c > 1000 || v > 500 || p > 25) {
-                          dynamicAq = 'POOR';
-                        } else if (c > 800 || v > 300 || p > 15) {
-                          dynamicAq = 'MODERATE';
-                        } else if (c > 600 || v > 100) {
-                          dynamicAq = 'GOOD';
-                        } else {
-                          dynamicAq = 'EXCELLENT';
-                        }
-                      }
+                      // ONE verdict on air, the same as the site overview: the
+                      // multi-pollutant index (lib/airQuality) under this site's
+                      // thresholds. This card used to have its own hand-written
+                      // limits, and any open alert on temperature or humidity
+                      // rewrote the title to "CRITICAL · Indoor Air Quality"
+                      // while the overview showed 95 / Very Good for the same air.
+                      const airIdx = computeAirIndex(activeAirMetrics, { thresholds: siteThresholds });
+                      let dynamicAq = airIdx ? airBand(airIdx.score).toUpperCase() : '—';
 
-                      // 2. Overlay with ACTIVE air-specific alerts from DB
-                      // Filter for air metrics and ignore the system-level 'stale' alert
-                      const airAlerts = pdAlertStatus.alerts.filter(a => 
-                        (a.metric.startsWith('iaq.') || a.metric.startsWith('env.')) && 
-                        a.id !== 'system-stale-offline'
-                      );
-
-                      if (dynamicAq !== '—') {
-                        if (airAlerts.some(a => a.severity === 'critical')) {
-                          dynamicAq = 'CRITICAL';
-                        } else if (airAlerts.some(a => a.severity === 'warning')) {
-                          dynamicAq = 'MEDIUM';
-                        }
-                      }
+                      // Comfort (temperature / humidity) is judged apart, against
+                      // the site's min/max; its alerts stay in the alerts panel.
+                      const comfort = comfortStatus(activeAirMetrics, siteThresholds);
+                      const comfortCritical = pdAlertStatus.alerts.filter(a =>
+                        a.metric.startsWith('env.') && a.severity === 'critical' && a.id !== 'system-stale-offline'
+                      ).length;
+                      const comfortStale = isToday && isAirLatestStale;
 
                       if (isToday && isAirLatestStale) {
                         dynamicAq = '—';
@@ -5786,8 +5769,17 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                                 <h3 className={`text-3xl font-bold tracking-tight ${getAqColor(dynamicAq)}`}>
                                   {dynamicAq}
                                 </h3>
-                                <p className="text-muted-foreground uppercase tracking-[0.15em] text-[9px] font-medium mt-0.5">Indoor Air Quality</p>
+                                <p className="text-muted-foreground uppercase tracking-[0.15em] text-[9px] font-medium mt-0.5">Indoor Air Quality{airIdx && dynamicAq !== '—' ? ` · Score ${airIdx.score}` : ''}</p>
                               </div>
+                              {!comfortStale && comfort.state !== 'no_data' && (
+                                <div
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] font-semibold tracking-wider uppercase ${comfort.state === 'ok' ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600' : comfortCritical > 0 ? 'bg-red-500/10 border-red-500/30 text-red-600' : 'bg-amber-500/10 border-amber-500/30 text-amber-600'}`}
+                                  title={comfort.issues.map(c => `${c.metric === 'temperature' ? 'Temperature' : 'Humidity'} ${Math.round(c.value)}${c.metric === 'temperature' ? '°C' : '%'} — ${c.side} the ${c.limit}${c.metric === 'temperature' ? '°C' : '%'} limit`).join(' · ')}
+                                >
+                                  <Thermometer className="w-3 h-3" />
+                                  {comfort.state === 'ok' ? 'Comfort · In range' : `Comfort · ${comfort.issues.map(c => c.metric === 'temperature' ? (c.side === 'above' ? 'Too warm' : 'Too cold') : (c.side === 'above' ? 'Too humid' : 'Too dry')).join(' · ')}`}
+                                </div>
+                              )}
                             </div>
                             <div className="flex items-center gap-3">
                               <AirDeviceSelector

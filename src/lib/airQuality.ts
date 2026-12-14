@@ -88,7 +88,139 @@ export interface AirIndexResult {
   driver: PollutantKey; // inquinante peggiore
 }
 
+// ─────────────────────────────────────────────
+// Per-site thresholds (owner rule, 14/12/2026)
+// ─────────────────────────────────────────────
+// Every site is judged with the default thresholds below. When a user changes
+// them in the site's Settings form, THOSE become the yardstick for verdicts
+// and scores. With the default values the curves are exactly the canonical
+// ones above, so a site nobody customised scores as it always did.
+
+/** The air fields of `site_thresholds` (see useSiteThresholds). */
+export interface AirThresholds {
+  air_co2_warning_ppm?: number | null;
+  air_co2_critical_ppm?: number | null;
+  air_voc_warning_ppb?: number | null;
+  air_pm25_warning_ugm3?: number | null;
+  air_pm10_warning_ugm3?: number | null;
+  air_co_warning_ppm?: number | null;
+  air_o3_warning_ppb?: number | null;
+  air_temp_min_c?: number | null;
+  air_temp_max_c?: number | null;
+  air_humidity_min_pct?: number | null;
+  air_humidity_max_pct?: number | null;
+}
+
+/** Defaults of the Settings form. Keep in step with useSiteThresholds. */
+export const AIR_THRESHOLD_DEFAULTS = {
+  air_co2_warning_ppm: 1000,
+  air_co2_critical_ppm: 1500,
+  air_voc_warning_ppb: 300,
+  air_pm25_warning_ugm3: 15,
+  air_pm10_warning_ugm3: 25,
+  air_co_warning_ppm: 4,
+  air_o3_warning_ppb: 50,
+  air_temp_min_c: 18,
+  air_temp_max_c: 26,
+  air_humidity_min_pct: 30,
+  air_humidity_max_pct: 60,
+} as const;
+
+const WARNING_FIELD: Record<Exclude<PollutantKey, "co2">, keyof typeof AIR_THRESHOLD_DEFAULTS> = {
+  voc: "air_voc_warning_ppb",
+  pm25: "air_pm25_warning_ugm3",
+  pm10: "air_pm10_warning_ugm3",
+  co: "air_co_warning_ppm",
+  o3: "air_o3_warning_ppb",
+};
+
+const pos = (v: unknown): number | null =>
+  typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null;
+
+/**
+ * Sub-score 0-100 of one pollutant under the site's thresholds.
+ * - CO₂: 400 ppm = 100, the site's CRITICAL = 0, with the site's WARNING pinned
+ *   to the score the canonical curve gives at 1000 ppm (≈45).
+ * - Others (one "warning" field each): the canonical curve is stretched by
+ *   warning / default warning.
+ * Unset, null or nonsensical values fall back to the canonical curve.
+ */
+function pollutantScore(key: PollutantKey, value: number, th?: AirThresholds | null): number {
+  const { best, worst } = POLLUTANT_CURVES[key];
+  if (!th) return subScore(value, best, worst);
+  if (key === "co2") {
+    const W = pos(th.air_co2_warning_ppm) ?? AIR_THRESHOLD_DEFAULTS.air_co2_warning_ppm;
+    const C = pos(th.air_co2_critical_ppm) ?? AIR_THRESHOLD_DEFAULTS.air_co2_critical_ppm;
+    if (!(W > best && C > W)) return subScore(value, best, worst);
+    const knee = 100 - ((AIR_THRESHOLD_DEFAULTS.air_co2_warning_ppm - best) / (worst - best)) * 100;
+    const s = value <= W
+      ? 100 - ((value - best) / (W - best)) * (100 - knee)
+      : knee - ((value - W) / (C - W)) * knee;
+    return Math.round(Math.max(0, Math.min(100, s)));
+  }
+  const field = WARNING_FIELD[key];
+  const w = pos(th[field]);
+  if (w == null) return subScore(value, best, worst);
+  const siteWorst = worst * (w / AIR_THRESHOLD_DEFAULTS[field]);
+  return siteWorst > best ? subScore(value, best, siteWorst) : subScore(value, best, worst);
+}
+
+/** The four verdict bands of the air index — the same words everywhere. */
+export type AirBand = "Critical" | "OK" | "Good" | "Very Good";
+export function airBand(score: number): AirBand {
+  if (score >= 85) return "Very Good";
+  if (score >= 65) return "Good";
+  if (score >= 40) return "OK";
+  return "Critical";
+}
+
+// ─────────────────────────────────────────────
+// Comfort (temperature / humidity) — NOT air quality
+// ─────────────────────────────────────────────
+// A hot room is a comfort problem, not polluted air: it is judged apart from
+// the index, against the site's min/max, so one cannot overwrite the other.
+
+export interface ComfortIssue {
+  metric: "temperature" | "humidity";
+  value: number;
+  limit: number;
+  side: "above" | "below";
+}
+export interface ComfortResult {
+  state: "ok" | "out" | "no_data";
+  issues: ComfortIssue[];
+}
+
+export function comfortStatus(
+  metrics: Record<string, number | undefined | null> | null | undefined,
+  th?: AirThresholds | null,
+): ComfortResult {
+  const num = (...keys: string[]) => {
+    for (const k of keys) { const v = metrics?.[k]; if (typeof v === "number" && Number.isFinite(v)) return v; }
+    return null;
+  };
+  const lim = (k: keyof typeof AIR_THRESHOLD_DEFAULTS) => {
+    const v = th?.[k as keyof AirThresholds];
+    return typeof v === "number" && Number.isFinite(v) ? v : AIR_THRESHOLD_DEFAULTS[k];
+  };
+  const temp = num("env.temperature", "temperature", "temp");
+  const hum = num("env.humidity", "humidity");
+  if (temp == null && hum == null) return { state: "no_data", issues: [] };
+  const issues: ComfortIssue[] = [];
+  if (temp != null) {
+    if (temp > lim("air_temp_max_c")) issues.push({ metric: "temperature", value: temp, limit: lim("air_temp_max_c"), side: "above" });
+    else if (temp < lim("air_temp_min_c")) issues.push({ metric: "temperature", value: temp, limit: lim("air_temp_min_c"), side: "below" });
+  }
+  if (hum != null) {
+    if (hum > lim("air_humidity_max_pct")) issues.push({ metric: "humidity", value: hum, limit: lim("air_humidity_max_pct"), side: "above" });
+    else if (hum < lim("air_humidity_min_pct")) issues.push({ metric: "humidity", value: hum, limit: lim("air_humidity_min_pct"), side: "below" });
+  }
+  return { state: issues.length ? "out" : "ok", issues };
+}
+
 export interface AirIndexOptions {
+  /** The site's thresholds; omitted = canonical defaults. */
+  thresholds?: AirThresholds | null;
   /** Pollutant keys allowed to contribute. Others are ignored (LEED vs WELL). */
   allowed?: Partial<Record<PollutantKey, boolean>>;
   /**
@@ -118,18 +250,18 @@ export function computeAirIndex(
   options: AirIndexOptions = {},
 ): AirIndexResult | null {
   if (!metrics) return null;
-  const { allowed, suppressOutliers = true } = options;
+  const { allowed, suppressOutliers = true, thresholds } = options;
   const components: Partial<Record<PollutantKey, number>> = {};
 
   (Object.keys(POLLUTANT_CURVES) as PollutantKey[]).forEach((key) => {
     if (allowed && allowed[key] === false) return;
-    const { best, worst, metricKeys } = POLLUTANT_CURVES[key];
+    const { metricKeys } = POLLUTANT_CURVES[key];
     for (const mk of metricKeys) {
       const v = metrics[mk];
       if (typeof v === "number" && Number.isFinite(v)) {
         // Sensor sanity clip: valori oltre la scala fisica plausibile → artefatto, ignora.
         if (v > SANITY_CAPS[key]) return;
-        components[key] = subScore(v, best, worst);
+        components[key] = pollutantScore(key, v, thresholds);
         return;
       }
     }
