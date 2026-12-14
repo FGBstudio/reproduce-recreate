@@ -768,9 +768,16 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
   // module is locked with an explicit notice, and never offers a demo.
   const energyScope = useEnergyScope();
   const energyBlockedForUser = !demoProfile && !energyScope.canSeeEnergy(project?.siteId);
+  // "Not in your access" only where the site HAS energy monitoring. A site
+  // with no meters stays what it is (not monitored / certified): marking
+  // all of them as limited turned 103 Fendi sites without meters into
+  // "Offline - energy not in your access".
+  const siteHasEnergy = moduleConfig.energy.enabled || inferredHasEnergy;
   const resolvedModuleConfig = useMemo(
     () => ({
-      energy: energyBlockedForUser
+      energy: energyBlockedForUser && !siteHasEnergy
+        ? { ...moduleConfig.energy, enabled: false, showDemo: false }
+        : energyBlockedForUser
         ? {
             ...moduleConfig.energy,
             enabled: false,
@@ -788,7 +795,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
       water: { ...moduleConfig.water, enabled: moduleConfig.water.enabled || inferredHasWater },
       certification: { enabled: true, ...(moduleConfig?.certification || {}) },
     }),
-    [moduleConfig, inferredHasEnergy, inferredHasAir, inferredHasWater, energyBlockedForUser]
+    [moduleConfig, inferredHasEnergy, inferredHasAir, inferredHasWater, energyBlockedForUser, siteHasEnergy]
   );
   const airMetrics = useMemo(
     () => [
