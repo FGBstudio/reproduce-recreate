@@ -180,6 +180,15 @@ export function airBand(score: number): AirBand {
 // A hot room is a comfort problem, not polluted air: it is judged apart from
 // the index, against the site's min/max, so one cannot overwrite the other.
 
+/**
+ * Comfort warnings on the dashboards (chip on the overview air card, pill in
+ * the Air section). OFF by the owner's decision of 14/12/2026: most probes
+ * read 28-31 °C in winter (suspected placement / offset), so the warning
+ * would show on nearly every site. Turn back on once the probes are checked.
+ * The alert engine and the alerts panel are not affected by this flag.
+ */
+export const SHOW_COMFORT_WARNINGS = false;
+
 export interface ComfortIssue {
   metric: "temperature" | "humidity";
   value: number;

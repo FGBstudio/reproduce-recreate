@@ -7,7 +7,7 @@ import { useCertifications } from "@/hooks/useCertifications";
 import { classifyCertState } from "@/hooks/useCertificationsOverview";
 import { isValidUUID } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
-import { co2ToScore, computeAirIndex, comfortStatus } from "@/lib/airQuality";
+import { co2ToScore, computeAirIndex, comfortStatus, airBand, SHOW_COMFORT_WARNINGS } from "@/lib/airQuality";
 import { Badge } from "@/components/ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useRealTimeLatestData } from "@/hooks/useRealTimeTelemetry";
@@ -790,7 +790,7 @@ const AirCard = ({ status, enabled, onClick, liveData, averageMetrics, periodLab
               <div className="text-xs font-medium text-slate-600 mb-2">{avgScore != null ? <>Avg {periodLabel}: <span className="font-bold text-gray-700">{avgScore}</span></> : 'No readings in this period'}</div>
             )}
 
-            {comfortCriticalAlerts > 0 ? (
+            {!SHOW_COMFORT_WARNINGS ? null : comfortCriticalAlerts > 0 ? (
               <div className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-red-50 text-red-600 mb-2">
                 <AlertTriangle className="w-3 h-3" />
                 {comfortCriticalAlerts} critical comfort alert{comfortCriticalAlerts === 1 ? '' : 's'}
@@ -978,7 +978,10 @@ export const OverviewSection = ({ project, moduleConfig, timePeriod, dateRange, 
     }
     const res = computeAirIndex(liveData.metrics, { thresholds });
     if (!res) return { score: 0, level: 'NO_DATA' as StatusLevel, isLive: false };
-    return { score: res.score, level: getStatusLevel(res.score), isLive: true, lastUpdate: liveData.lastUpdate };
+    // level follows the air index bands (85 / 65 / 40), not the generic 80 / 60 / 40
+    const band = airBand(res.score);
+    const level: StatusLevel = band === 'Critical' ? 'CRITICAL' : band === 'OK' ? 'OK' : 'GOOD';
+    return { score: res.score, level, isLive: true, lastUpdate: liveData.lastUpdate };
   }, [liveData, thresholds]);
 
   const waterStatus = useMemo<ModuleStatus>(() => {

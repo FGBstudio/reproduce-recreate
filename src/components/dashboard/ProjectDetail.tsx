@@ -42,7 +42,7 @@ import { DataSourceBadge } from "./DataSourceBadge";
 import { AirDeviceSelector } from "@/components/dashboard/AirDeviceSelector";
 import { useDevices, useLatestTelemetry, useTimeseries, useEnergyTimeseries, useEnergyLatest, useWeatherTimeseries, parseTimestamp, sumPointsAsKwh, type ApiTimeseriesPoint } from "@/lib/api";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
-import { co2Level, computeAirIndex, airBand, comfortStatus } from "@/lib/airQuality";
+import { co2Level, computeAirIndex, airBand, comfortStatus, SHOW_COMFORT_WARNINGS } from "@/lib/airQuality";
 import { SITE_MATERIAL_SKIN } from "@/lib/siteTheme";
 import SitePatternBackground from "./SitePatternBackground";
 import { useSiteArea } from "@/hooks/useSiteArea";
@@ -5771,7 +5771,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                                 </h3>
                                 <p className="text-muted-foreground uppercase tracking-[0.15em] text-[9px] font-medium mt-0.5">Indoor Air Quality{airIdx && dynamicAq !== '—' ? ` · Score ${airIdx.score}` : ''}</p>
                               </div>
-                              {!comfortStale && comfort.state !== 'no_data' && (
+                              {SHOW_COMFORT_WARNINGS && !comfortStale && comfort.state !== 'no_data' && (
                                 <div
                                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] font-semibold tracking-wider uppercase ${comfort.state === 'ok' ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600' : comfortCritical > 0 ? 'bg-red-500/10 border-red-500/30 text-red-600' : 'bg-amber-500/10 border-amber-500/30 text-amber-600'}`}
                                   title={comfort.issues.map(c => `${c.metric === 'temperature' ? 'Temperature' : 'Humidity'} ${Math.round(c.value)}${c.metric === 'temperature' ? '°C' : '%'} — ${c.side} the ${c.limit}${c.metric === 'temperature' ? '°C' : '%'} limit`).join(' · ')}
