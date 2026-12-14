@@ -9,7 +9,8 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
-import { co2ToScore } from "@/lib/airQuality";
+import { co2IndexScore } from "@/lib/airQuality";
+import { useSiteThresholds } from "@/hooks/useSiteThresholds";
 import { getMonitorFamilyLabel } from "@/lib/airMonitorType";
 
 export type DashModule = "energy" | "air" | "water";
@@ -164,6 +165,17 @@ const demoCfgFor = (module: DashModule, metric: string) =>
 const isLevelMetric = (module: DashModule, metric: string) =>
   module === "water" ? ["ph", "wtemp", "pressure"].includes(metric) : ["temp", "humidity"].includes(metric);
 
+/** IAQ score of the phone series: CO₂ on the air index curve, under the
+    site's thresholds (same yardstick as the desktop). `key` goes in the
+    queryKey so a changed threshold recomputes the series. */
+function useIaqScore(siteId: string | undefined) {
+  const { thresholds } = useSiteThresholds(siteId);
+  return {
+    score: (ppm: number) => co2IndexScore(ppm, thresholds),
+    key: `${thresholds?.air_co2_warning_ppm ?? ""}/${thresholds?.air_co2_critical_ppm ?? ""}`,
+  };
+}
+
 /** Serie demo deterministica per i siti vetrina (badge DEMO obbligatorio). */
 function demoDay(module: DashModule, airMetric: string, energyCat: EnergyCat = "power"): DaySeries {
   const cfg = demoCfgFor(module, airMetric);
@@ -174,7 +186,7 @@ function demoDay(module: DashModule, airMetric: string, energyCat: EnergyCat = "
     const base = module === "energy" ? 6 + 10 * Math.exp(-((h - 13) ** 2) / 28) : cfg.base + cfg.amp * Math.exp(-((h - 15) ** 2) / 30);
     const wiggle = Math.sin(h * 1.7) * (module === "energy" ? 1.4 : cfg.wiggle);
     const raw = (base + wiggle) * k;
-    return { h, v: isIaq ? co2ToScore(raw) : Math.round(raw * dp) / dp };
+    return { h, v: isIaq ? co2IndexScore(raw) : Math.round(raw * dp) / dp };
   });
   // profilo tipico demo: la stessa giornata, leggermente più piatta
   const typicalBase = module === "energy" ? 6 * k : cfg.base;
@@ -220,7 +232,7 @@ function demoWeek(module: DashModule, airMetric: string, energyCat: EnergyCat = 
     : airShape.map(k => {
         const kk = flat ? 1 + (k - 1) * 0.06 : k; // livelli quasi piatti
         const raw = (cfg.base + cfg.amp * 0.38) * kk;
-        return isIaq ? co2ToScore(raw) : Math.round(raw * dp) / dp;
+        return isIaq ? co2IndexScore(raw) : Math.round(raw * dp) / dp;
       });
   const heat = Array.from({ length: 7 }, (_, d) => Array.from({ length: 24 }, (_, h) => {
     const open = h >= 7 && h <= 20 && d < 5;
@@ -265,7 +277,7 @@ function demoMonth(module: DashModule, airMetric: string, energyCat: EnergyCat =
             const weekendK = flat ? 1 : wd === 0 || wd === 6 ? 0.62 : 1;
             const sinAmp = flat ? 0.02 : 0.08;
             const raw = (cfg.base + cfg.amp * 0.38) * weekendK * (1 + sinAmp * Math.sin(day));
-            return isIaq ? co2ToScore(raw) : Math.round(raw * dp) / dp;
+            return isIaq ? co2IndexScore(raw) : Math.round(raw * dp) / dp;
           })();
     return { day, date, v, future, today: day === now.getDate(), weekend: wd === 0 || wd === 6 };
   });
@@ -654,8 +666,9 @@ async function fetchTypical(
 }
 
 export function useDaySeries(module: DashModule, siteId: string | undefined, dateKey: string, tz: string, isDemoSite: boolean, limit?: number, priceKwh?: number, airMetric: string = "co2", energyCat: EnergyCat = "power", limit2?: number, probeIds?: string[]) {
+  const iaq = useIaqScore(siteId);
   return useQuery<DaySeries | null>({
-    queryKey: ["mdash-day", module, siteId, dateKey, airMetric, energyCat, probeIds?.join(",") ?? ""],
+    queryKey: ["mdash-day", module, siteId, dateKey, airMetric, energyCat, probeIds?.join(",") ?? "", iaq.key],
     queryFn: async (): Promise<DaySeries | null> => {
       if (isDemoSite || !isSupabaseConfigured || !siteId) return isDemoSite ? demoDay(module, airMetric, energyCat) : null;
       const from = `${dateKey}T00:00:00`;
@@ -773,7 +786,7 @@ export function useDaySeries(module: DashModule, siteId: string | undefined, dat
         const e = byHour.get(h);
         if (!e) return { h, v: null };
         const mean = e.s / e.n;
-        return { h, v: isIaq ? co2ToScore(mean) : rnd(mean) };
+        return { h, v: isIaq ? iaq.score(mean) : rnd(mean) };
       });
       const present = points.filter(pt => pt.v != null) as Array<{ h: number; v: number }>;
       const peakPt = present.reduce((a, b) => (b.v > a.v ? b : a), present[0]);
@@ -806,7 +819,7 @@ export function useDaySeries(module: DashModule, siteId: string | undefined, dat
 
       // il PATTERN tipico degli stessi giorni-settimana, anche per aria/acqua
       const typical = await fetchTypical(module, siteId, probeIds ?? [], metricIds, dateKey, tz,
-        v => (isIaq ? co2ToScore(v) : rnd(v)));
+        v => (isIaq ? iaq.score(v) : rnd(v)));
 
       // ── PM interno/esterno (§10.2): l'esterno da weather_data, stesso asse ──
       let outdoor: Array<number | null> | undefined;
@@ -876,8 +889,9 @@ export function useDaySeries(module: DashModule, siteId: string | undefined, dat
 }
 
 export function useWeekSeries(module: DashModule, siteId: string | undefined, mondayKey: string, tz: string, isDemoSite: boolean, priceKwh?: number, airMetric: string = "co2", energyCat: EnergyCat = "power", probeIds?: string[]) {
+  const iaq = useIaqScore(siteId);
   return useQuery<WeekSeries | null>({
-    queryKey: ["mdash-week", module, siteId, mondayKey, airMetric, energyCat, probeIds?.join(",") ?? ""],
+    queryKey: ["mdash-week", module, siteId, mondayKey, airMetric, energyCat, probeIds?.join(",") ?? "", iaq.key],
     queryFn: async (): Promise<WeekSeries | null> => {
       if (isDemoSite || !isSupabaseConfigured || !siteId) return isDemoSite ? demoWeek(module, airMetric, energyCat, mondayKey) : null;
       const start = new Date(`${mondayKey}T00:00:00`);
@@ -936,7 +950,7 @@ export function useWeekSeries(module: DashModule, siteId: string | undefined, mo
           agg.set(r.ts_hour, e);
         }
         // IAQ: si converte la CO₂ oraria in score (stessa scala dell'overview)
-        heatRows = [...agg.entries()].map(([ts, e]) => ({ ts, v: isIaq ? co2ToScore(e.s / e.n) : e.s / e.n }));
+        heatRows = [...agg.entries()].map(([ts, e]) => ({ ts, v: isIaq ? iaq.score(e.s / e.n) : e.s / e.n }));
         // per l'aria la "barra giorno" è la media giornaliera della metrica
         const dAgg = new Map<string, { s: number; n: number }>();
         for (const { ts, v } of heatRows) {
@@ -997,8 +1011,9 @@ export function useWeekSeries(module: DashModule, siteId: string | undefined, mo
 }
 
 export function useMonthSeries(module: DashModule, siteId: string | undefined, monthKey: string /* YYYY-MM */, tz: string, isDemoSite: boolean, priceKwh?: number, airMetric: string = "co2", energyCat: EnergyCat = "power", probeIds?: string[]) {
+  const iaq = useIaqScore(siteId);
   return useQuery<MonthSeries | null>({
-    queryKey: ["mdash-month", module, siteId, monthKey, airMetric, energyCat, probeIds?.join(",") ?? ""],
+    queryKey: ["mdash-month", module, siteId, monthKey, airMetric, energyCat, probeIds?.join(",") ?? "", iaq.key],
     queryFn: async (): Promise<MonthSeries | null> => {
       if (isDemoSite || !isSupabaseConfigured || !siteId) return isDemoSite ? demoMonth(module, airMetric, energyCat) : null;
       const [y, m] = monthKey.split("-").map(Number);
@@ -1038,7 +1053,7 @@ export function useMonthSeries(module: DashModule, siteId: string | undefined, m
           agg.set(r.ts_day, e);
         }
         const rnd = roundFor(module, airMetric);
-        for (const [k, e] of agg) vals.set(k, isIaq ? co2ToScore(e.s / e.n) : rnd(e.s / e.n));
+        for (const [k, e] of agg) vals.set(k, isIaq ? iaq.score(e.s / e.n) : rnd(e.s / e.n));
       }
       if (vals.size === 0) return null;
 
@@ -1096,7 +1111,7 @@ export function useMonthSeries(module: DashModule, siteId: string | undefined, m
           for (let d2 = 0; d2 < nDays; d2++) for (let h2 = 0; h2 < 24; h2++) {
             if (counts[d2][h2] > 0) {
               const mean = hours[d2][h2]! / counts[d2][h2];
-              hours[d2][h2] = isIaq ? co2ToScore(mean) : rndH(mean);
+              hours[d2][h2] = isIaq ? iaq.score(mean) : rndH(mean);
             }
           }
         }
@@ -1144,8 +1159,9 @@ export interface RangeSeries {
 }
 
 export function useRangeSeries(module: DashModule, siteId: string | undefined, fromKey: string | null, toKey: string | null, isDemoSite: boolean, priceKwh?: number, airMetric: string = "co2", energyCat: EnergyCat = "power", probeIds?: string[]) {
+  const iaq = useIaqScore(siteId);
   return useQuery<RangeSeries | null>({
-    queryKey: ["mdash-range", module, siteId, fromKey, toKey, airMetric, energyCat, probeIds?.join(",") ?? ""],
+    queryKey: ["mdash-range", module, siteId, fromKey, toKey, airMetric, energyCat, probeIds?.join(",") ?? "", iaq.key],
     queryFn: async (): Promise<RangeSeries | null> => {
       if (!fromKey || !toKey) return null;
       const isIaq = module === "air" && airMetric === "iaq";
@@ -1163,7 +1179,7 @@ export function useRangeSeries(module: DashModule, siteId: string | undefined, f
           const wd = new Date(`${date}T12:00:00`).getDay();
           const v = module === "energy"
             ? Math.round((wd === 0 || wd === 6 ? 110 : 390 + 60 * Math.sin(i)) * kCat)
-            : (() => { const raw = (cfg.base + cfg.amp * 0.38) * (wd === 0 || wd === 6 ? 0.62 : 1); return isIaq ? co2ToScore(raw) : rnd(raw); })();
+            : (() => { const raw = (cfg.base + cfg.amp * 0.38) * (wd === 0 || wd === 6 ? 0.62 : 1); return isIaq ? iaq.score(raw) : rnd(raw); })();
           return { date, v };
         });
         const tot = module === "energy" ? days.reduce((a, x) => a + (x.v ?? 0), 0) : undefined;
@@ -1202,7 +1218,7 @@ export function useRangeSeries(module: DashModule, siteId: string | undefined, f
           e.s += Number(r.value_avg); e.n++;
           agg.set(r.ts_day, e);
         }
-        for (const [k, e] of agg) vals.set(k, isIaq ? co2ToScore(e.s / e.n) : rnd(e.s / e.n));
+        for (const [k, e] of agg) vals.set(k, isIaq ? iaq.score(e.s / e.n) : rnd(e.s / e.n));
       }
       if (vals.size === 0) return null;
       const days = keys.map(date => ({ date, v: vals.has(date) ? (module === "energy" ? Math.round(vals.get(date)!) : vals.get(date)!) : null }));
@@ -1250,7 +1266,7 @@ function demoYear(module: DashModule, airMetric: string, energyCat: EnergyCat = 
     const raw = module === "energy"
       ? (i === nowM ? 3800 : 11600 * k) * kCat
       : (cfg.base + cfg.amp * 0.38) * (0.9 + 0.2 * (k - 0.85));
-    return { m: i + 1, v: module === "energy" ? Math.round(raw) : isIaq ? co2ToScore(raw) : rnd(raw) };
+    return { m: i + 1, v: module === "energy" ? Math.round(raw) : isIaq ? co2IndexScore(raw) : rnd(raw) };
   });
   const present = months.filter(x => x.v != null).map(x => x.v!) ;
   const totalKwh = module === "energy" ? present.reduce((a, b) => a + b, 0) : undefined;
@@ -1280,8 +1296,9 @@ function demoYear(module: DashModule, airMetric: string, energyCat: EnergyCat = 
 }
 
 export function useYearSeries(module: DashModule, siteId: string | undefined, year: number, tz: string, isDemoSite: boolean, priceKwh?: number, airMetric: string = "co2", energyCat: EnergyCat = "power", probeIds?: string[]) {
+  const iaq = useIaqScore(siteId);
   return useQuery<YearSeries | null>({
-    queryKey: ["mdash-year", module, siteId, year, airMetric, energyCat, probeIds?.join(",") ?? ""],
+    queryKey: ["mdash-year", module, siteId, year, airMetric, energyCat, probeIds?.join(",") ?? "", iaq.key],
     queryFn: async (): Promise<YearSeries | null> => {
       if (isDemoSite || !isSupabaseConfigured || !siteId) return isDemoSite ? demoYear(module, airMetric, energyCat) : null;
       const first = `${year}-01-01`;
@@ -1334,7 +1351,7 @@ export function useYearSeries(module: DashModule, siteId: string | undefined, ye
       const months: YearMonth[] = Array.from({ length: 12 }, (_, i) => {
         const e = byMonth.get(i + 1);
         if (!e) return { m: i + 1, v: null };
-        const v = module === "energy" ? Math.round(e.s) : isIaq ? co2ToScore(e.s / e.n) : rnd(e.s / e.n);
+        const v = module === "energy" ? Math.round(e.s) : isIaq ? iaq.score(e.s / e.n) : rnd(e.s / e.n);
         return { m: i + 1, v };
       });
       const present = months.filter(x => x.v != null).map(x => x.v!);
@@ -1343,7 +1360,7 @@ export function useYearSeries(module: DashModule, siteId: string | undefined, ye
         Array.from({ length: 31 }, (_, di) => {
           const e = byDay.get(`${year}-${String(mi + 1).padStart(2, "0")}-${String(di + 1).padStart(2, "0")}`);
           if (!e) return null;
-          return module === "energy" ? Math.round(e.s) : isIaq ? co2ToScore(e.s / e.n) : rnd(e.s / e.n);
+          return module === "energy" ? Math.round(e.s) : isIaq ? iaq.score(e.s / e.n) : rnd(e.s / e.n);
         }),
       );
       return {

@@ -27,7 +27,7 @@ import {
   useAirProbes, useSiteMetricsAvailable, useDaySeries, useEnergyCats, useMonthSeries, useRangeSeries, useWaterNight, useWeekSeries, useYearSeries,
   type DashModule, type DaySeries, type EnergyCat, type MonthSeries, type WeekSeries, type YearSeries,
 } from "./useModuleSeries";
-import { co2Level, scoreToLevel } from "@/lib/airQuality";
+import { CO2_THRESHOLDS, airBand, AIR_THRESHOLD_DEFAULTS, type Co2Level } from "@/lib/airQuality";
 import { isValidUUID } from "@/lib/utils";
 import { useSiteThresholds } from "@/hooks/useSiteThresholds";
 import { useEnergyPowerByCategory } from "@/hooks/useEnergyPowerByCategory";
@@ -440,7 +440,20 @@ const MobileModuleDashboard = ({ module, siteId, siteName, timezone, isDemoSite,
   // giudizi dell'aria al FEMMINILE («Buona», non «Buono»: nel mockup è così)
   const AIR_V: Record<string, string> = {
     EXCELLENT: "md.v_air_excellent", GOOD: "md.v_air_good", MODERATE: "md.v_air_moderate", POOR: "md.v_air_poor",
+    // the four bands of the air index — same words as the desktop
+    "Very Good": "md.v_air_verygood", "Good": "md.v_air_good", "OK": "md.v_air_ok", "Critical": "md.v_air_critical",
   };
+  // CO₂ verdict on the SITE's thresholds (Settings form), defaults otherwise
+  const co2Level = (ppm: number): Co2Level => {
+    const warn = thresholds?.air_co2_warning_ppm ?? AIR_THRESHOLD_DEFAULTS.air_co2_warning_ppm;
+    const crit = thresholds?.air_co2_critical_ppm ?? AIR_THRESHOLD_DEFAULTS.air_co2_critical_ppm;
+    if (ppm > crit) return "POOR";
+    if (ppm > warn) return "MODERATE";
+    return ppm <= Math.min(CO2_THRESHOLDS.excellent, warn) ? "EXCELLENT" : "GOOD";
+  };
+  // IAQ verdict: the index bands (Very Good / Good / OK / Critical)
+  const scoreToLevel = (score: number) => airBand(score);
+  const lvlColor = (lvl: string) => lvl === "POOR" || lvl === "Critical" ? RED : lvl === "MODERATE" || lvl === "OK" ? AMBER : TEAL;
   const fmtGapT = (min: number) => {
     const h = Math.floor(min / 60), m = min % 60;
     return h > 0 ? (m > 0 ? `${h}h ${pad(m)}m` : `${h}h`) : `${m}m`;
@@ -506,7 +519,7 @@ const MobileModuleDashboard = ({ module, siteId, siteName, timezone, isDemoSite,
     }
     if (airMetric === "co2" && d.avg != null) {
       const lvl = co2Level(d.avg);
-      const color = lvl === "POOR" ? RED : lvl === "MODERATE" ? AMBER : TEAL;
+      const color = lvlColor(lvl);
       const overruns = d.limit != null && d.points.filter(p => (p.v ?? 0) > d.limit!).length;
       return {
         color,
@@ -517,7 +530,7 @@ const MobileModuleDashboard = ({ module, siteId, siteName, timezone, isDemoSite,
     if (airMetric === "iaq" && d.avg != null) {
       const lvl = scoreToLevel(d.avg);
       return {
-        color: lvl === "POOR" ? RED : lvl === "MODERATE" ? AMBER : TEAL,
+        color: lvlColor(lvl),
         word: t(AIR_V[lvl]),
         summary: `${nf0.format(d.avg)} / 100`,
       };
@@ -1125,7 +1138,7 @@ const MobileModuleDashboard = ({ module, siteId, siteName, timezone, isDemoSite,
               const mean = vals.reduce((a, b) => a + b, 0) / vals.length;
               if (module === "air" && (airMetric === "co2" || airMetric === "iaq")) {
                 const lvl = airMetric === "co2" ? co2Level(mean) : scoreToLevel(mean);
-                const color = lvl === "POOR" ? RED : lvl === "MODERATE" ? AMBER : TEAL;
+                const color = lvlColor(lvl);
                 const summary = airMetric === "co2" ? `${nf0.format(mean)} ${w.unit}` : `${nf0.format(mean)} / 100`;
                 return <VerdictLine color={color} verdict={t(AIR_V[lvl])} summary={summary} onExplain={openExplain} />;
               }
@@ -1366,7 +1379,7 @@ const MobileModuleDashboard = ({ module, siteId, siteName, timezone, isDemoSite,
               if (s.avg == null) return null;
               if (module === "air" && (airMetric === "co2" || airMetric === "iaq")) {
                 const lvl = airMetric === "co2" ? co2Level(s.avg) : scoreToLevel(s.avg);
-                const color = lvl === "POOR" ? RED : lvl === "MODERATE" ? AMBER : TEAL;
+                const color = lvlColor(lvl);
                 return <VerdictLine color={color} verdict={t(AIR_V[lvl])} summary={airMetric === "co2" ? `${nf0.format(s.avg)} ${s.unit}` : `${nf0.format(s.avg)} / 100`} onExplain={openExplain} />;
               }
               if (limit != null) {

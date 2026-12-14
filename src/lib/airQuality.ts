@@ -289,3 +289,14 @@ export function computeAirIndex(
   }
   return { score: min, components, driver };
 }
+
+/**
+ * 0-100 score of a CO₂ reading on the SAME curve the air index uses, under the
+ * site's thresholds. For views that only have CO₂ (the phone IAQ series): the
+ * old co2ToScore dropped to 0 at 1000 ppm while the index reaches 0 at the
+ * site's critical threshold (1500 by default), so the phone and the desktop
+ * showed two different numbers for the same room.
+ */
+export function co2IndexScore(ppm: number, thresholds?: AirThresholds | null): number {
+  return pollutantScore("co2", ppm, thresholds);
+}
