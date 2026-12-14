@@ -9,7 +9,7 @@
  */
 import { useQuery } from "@tanstack/react-query";
 import { supabase, isSupabaseConfigured } from "@/lib/supabase";
-import { co2IndexScore } from "@/lib/airQuality";
+import { co2IndexScore, computeAirIndex } from "@/lib/airQuality";
 import { useSiteThresholds } from "@/hooks/useSiteThresholds";
 import { getMonitorFamilyLabel } from "@/lib/airMonitorType";
 
@@ -165,14 +165,51 @@ const demoCfgFor = (module: DashModule, metric: string) =>
 const isLevelMetric = (module: DashModule, metric: string) =>
   module === "water" ? ["ph", "wtemp", "pressure"].includes(metric) : ["temp", "humidity"].includes(metric);
 
-/** IAQ score of the phone series: CO₂ on the air index curve, under the
-    site's thresholds (same yardstick as the desktop). `key` goes in the
-    queryKey so a changed threshold recomputes the series. */
+/** Pollutants of the air index: every alias in the DB -> the canonical key
+    computeAirIndex reads. */
+const IAQ_CANON: Record<string, string> = {};
+for (const [k, canon] of [["co2", "iaq.co2"], ["tvoc", "iaq.voc"], ["pm25", "iaq.pm25"], ["pm10", "iaq.pm10"], ["co", "iaq.co"], ["o3", "iaq.o3"]] as const) {
+  for (const id of AIR_METRICS[k].ids) IAQ_CANON[id] = canon;
+}
+const IAQ_IDS = Object.keys(IAQ_CANON);
+
+type IaqReduce = <T extends { metric?: string; value_avg?: number | null }>(rows: T[], bucket: (r: T) => string) => T[];
+
+/** IAQ of the phone series = the SAME air index as the desktop: worst
+    pollutant (CO₂, TVOC, PM2.5, PM10, CO, O₃) under the site's thresholds.
+    It used to be CO₂ alone, which hid sites whose problem is dust or VOC
+    (measured 14/12/2026: 16 sites with a different verdict word).
+    `reduce` turns the raw rows of a time bucket (hour or day) into ONE row
+    carrying the index score; `score` (CO₂ only) is left for the demo series;
+    `key` goes in the queryKey so a changed threshold recomputes. */
 function useIaqScore(siteId: string | undefined) {
   const { thresholds } = useSiteThresholds(siteId);
+  const reduce: IaqReduce = (rows, bucket) => {
+    const by = new Map<string, { first: (typeof rows)[number]; m: Map<string, { s: number; n: number }> }>();
+    for (const r of rows) {
+      const canon = r.metric ? IAQ_CANON[r.metric] : undefined;
+      if (!canon || r.value_avg == null) continue;
+      const k = bucket(r);
+      let e = by.get(k);
+      if (!e) { e = { first: r, m: new Map() }; by.set(k, e); }
+      const x = e.m.get(canon) || { s: 0, n: 0 };
+      x.s += Number(r.value_avg); x.n++;
+      e.m.set(canon, x);
+    }
+    const out: typeof rows = [];
+    for (const e of by.values()) {
+      const avgs: Record<string, number> = {};
+      for (const [canon, x] of e.m) avgs[canon] = x.s / x.n;
+      const idx = computeAirIndex(avgs, { thresholds });
+      if (idx) out.push({ ...e.first, value_avg: idx.score });
+    }
+    return out;
+  };
+  const th = thresholds;
   return {
     score: (ppm: number) => co2IndexScore(ppm, thresholds),
-    key: `${thresholds?.air_co2_warning_ppm ?? ""}/${thresholds?.air_co2_critical_ppm ?? ""}`,
+    reduce,
+    key: [th?.air_co2_warning_ppm, th?.air_co2_critical_ppm, th?.air_voc_warning_ppb, th?.air_pm25_warning_ugm3, th?.air_pm10_warning_ugm3, th?.air_co_warning_ppm, th?.air_o3_warning_ppb].map(v => v ?? "").join("/"),
   };
 }
 
@@ -611,6 +648,7 @@ export function useWaterNight(siteId: string | undefined, dateKey: string, tz: s
     aria/acqua): mattone del «profilo tipico» dei 4 stessi giorni-settimana. */
 async function fetchDayHourMap(
   module: DashModule, siteId: string, ids: string[], metricIds: string[], dayKey: string, tz: string,
+  iaqReduce?: IaqReduce,
 ): Promise<Map<number, number>> {
   const from = new Date(`${dayKey}T00:00:00`);
   const fromUtc = new Date(from.getTime() - 26 * 3600e3).toISOString();
@@ -637,7 +675,8 @@ async function fetchDayHourMap(
   if (ids.length > 0) q = q.in("device_id", ids.slice(0, 50));
   const { data } = await q;
   const agg = new Map<number, { s: number; n: number }>();
-  for (const r of (data || []) as unknown as HourRow[]) {
+  const rawRows = (data || []) as unknown as HourRow[];
+  for (const r of (iaqReduce ? iaqReduce(rawRows, x => x.ts_hour) : rawRows)) {
     if (r.value_avg == null || dayKeyInTz(new Date(r.ts_hour), tz) !== dayKey) continue;
     const h = hourInTz(r.ts_hour, tz);
     const x = agg.get(h) || { s: 0, n: 0 };
@@ -651,13 +690,14 @@ async function fetchDayHourMap(
 async function fetchTypical(
   module: DashModule, siteId: string, ids: string[], metricIds: string[], dateKey: string, tz: string,
   mapV: (v: number) => number,
+  iaqReduce?: IaqReduce,
 ): Promise<Array<number | null> | undefined> {
   const prevKeys = [1, 2, 3, 4].map(i => {
     const d = new Date(`${dateKey}T12:00:00`);
     d.setDate(d.getDate() - 7 * i);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   });
-  const maps = await Promise.all(prevKeys.map(k => fetchDayHourMap(module, siteId, ids, metricIds, k, tz).catch(() => new Map<number, number>())));
+  const maps = await Promise.all(prevKeys.map(k => fetchDayHourMap(module, siteId, ids, metricIds, k, tz, iaqReduce).catch(() => new Map<number, number>())));
   const typical = Array.from({ length: 24 }, (_, h) => {
     const vals = maps.map(m => m.get(h)).filter((v): v is number => v != null);
     return vals.length >= 2 ? mapV(vals.reduce((a, b) => a + b, 0) / vals.length) : null;
@@ -761,11 +801,11 @@ export function useDaySeries(module: DashModule, siteId: string | undefined, dat
       }
 
       // ── ARIA / ACQUA: metrica oraria dalla telemetria del sito ──
-      // IAQ (§6.1.5) non è una colonna: si deriva dalla CO₂ con la stessa
-      // scala dell'overview (co2ToScore) — niente indici inventati.
+      // IAQ (§6.1.5) non è una colonna: è l'indice aria del desktop (inquinante
+      // peggiore, soglie del sito), calcolato ora per ora da iaq.reduce.
       const isIaq = module === "air" && airMetric === "iaq";
       const rnd = roundFor(module, airMetric);
-      const metricIds = (metricsFor(module)[isIaq ? "co2" : airMetric] ?? AIR_METRICS.co2).ids;
+      const metricIds = isIaq ? IAQ_IDS : (metricsFor(module)[airMetric] ?? AIR_METRICS.co2).ids;
       let q = supabase!.from("telemetry_hourly")
         .select("ts_hour, metric, value_avg")
         .eq("site_id", siteId)
@@ -774,7 +814,7 @@ export function useDaySeries(module: DashModule, siteId: string | undefined, dat
       if (probeIds && probeIds.length > 0) q = q.in("device_id", probeIds.slice(0, 50));
       const { data } = await q;
       const byHour = new Map<number, { s: number; n: number }>();
-      for (const r of (data || []) as unknown as HourRow[]) {
+      for (const r of (isIaq ? iaq.reduce((data || []) as unknown as HourRow[], x => x.ts_hour) : (data || []) as unknown as HourRow[])) {
         if (r.value_avg == null || dayKeyInTz(new Date(r.ts_hour), tz) !== dateKey) continue;
         const h = hourInTz(r.ts_hour, tz);
         const e = byHour.get(h) || { s: 0, n: 0 };
@@ -786,7 +826,7 @@ export function useDaySeries(module: DashModule, siteId: string | undefined, dat
         const e = byHour.get(h);
         if (!e) return { h, v: null };
         const mean = e.s / e.n;
-        return { h, v: isIaq ? iaq.score(mean) : rnd(mean) };
+        return { h, v: isIaq ? Math.round(mean) : rnd(mean) };
       });
       const present = points.filter(pt => pt.v != null) as Array<{ h: number; v: number }>;
       const peakPt = present.reduce((a, b) => (b.v > a.v ? b : a), present[0]);
@@ -819,7 +859,7 @@ export function useDaySeries(module: DashModule, siteId: string | undefined, dat
 
       // il PATTERN tipico degli stessi giorni-settimana, anche per aria/acqua
       const typical = await fetchTypical(module, siteId, probeIds ?? [], metricIds, dateKey, tz,
-        v => (isIaq ? iaq.score(v) : rnd(v)));
+        v => (isIaq ? Math.round(v) : rnd(v)), isIaq ? iaq.reduce : undefined);
 
       // ── PM interno/esterno (§10.2): l'esterno da weather_data, stesso asse ──
       let outdoor: Array<number | null> | undefined;
@@ -939,18 +979,18 @@ export function useWeekSeries(module: DashModule, siteId: string | undefined, mo
         let qw = supabase!.from("telemetry_hourly")
           .select("ts_hour, metric, value_avg").eq("site_id", siteId)
           .gte("ts_hour", fromUtc).lte("ts_hour", toUtc)
-          .in("metric", (metricsFor(module)[isIaq ? "co2" : airMetric] ?? AIR_METRICS.co2).ids);
+          .in("metric", isIaq ? IAQ_IDS : (metricsFor(module)[airMetric] ?? AIR_METRICS.co2).ids);
         if (probeIds && probeIds.length > 0) qw = qw.in("device_id", probeIds.slice(0, 50));
         const { data: hr } = await qw;
         const agg = new Map<string, { s: number; n: number }>();
-        for (const r of (hr || []) as unknown as HourRow[]) {
+        for (const r of (isIaq ? iaq.reduce((hr || []) as unknown as HourRow[], x => x.ts_hour) : (hr || []) as unknown as HourRow[])) {
           if (r.value_avg == null) continue;
           const e = agg.get(r.ts_hour) || { s: 0, n: 0 };
           e.s += Number(r.value_avg); e.n++;
           agg.set(r.ts_hour, e);
         }
-        // IAQ: si converte la CO₂ oraria in score (stessa scala dell'overview)
-        heatRows = [...agg.entries()].map(([ts, e]) => ({ ts, v: isIaq ? iaq.score(e.s / e.n) : e.s / e.n }));
+        // IAQ: le righe sono già l'indice orario (iaq.reduce)
+        heatRows = [...agg.entries()].map(([ts, e]) => ({ ts, v: isIaq ? Math.round(e.s / e.n) : e.s / e.n }));
         // per l'aria la "barra giorno" è la media giornaliera della metrica
         const dAgg = new Map<string, { s: number; n: number }>();
         for (const { ts, v } of heatRows) {
@@ -1042,18 +1082,18 @@ export function useMonthSeries(module: DashModule, siteId: string | undefined, m
         let qm = supabase!.from("telemetry_daily")
           .select("ts_day, metric, value_avg").eq("site_id", siteId)
           .gte("ts_day", first).lte("ts_day", last)
-          .in("metric", (metricsFor(module)[isIaq ? "co2" : airMetric] ?? AIR_METRICS.co2).ids);
+          .in("metric", isIaq ? IAQ_IDS : (metricsFor(module)[airMetric] ?? AIR_METRICS.co2).ids);
         if (probeIds && probeIds.length > 0) qm = qm.in("device_id", probeIds.slice(0, 50));
         const { data } = await qm;
         const agg = new Map<string, { s: number; n: number }>();
-        for (const r of (data || []) as unknown as DayRow[]) {
+        for (const r of (isIaq ? iaq.reduce((data || []) as unknown as DayRow[], x => x.ts_day) : (data || []) as unknown as DayRow[])) {
           if (r.value_avg == null) continue;
           const e = agg.get(r.ts_day) || { s: 0, n: 0 };
           e.s += Number(r.value_avg); e.n++;
           agg.set(r.ts_day, e);
         }
         const rnd = roundFor(module, airMetric);
-        for (const [k, e] of agg) vals.set(k, isIaq ? iaq.score(e.s / e.n) : rnd(e.s / e.n));
+        for (const [k, e] of agg) vals.set(k, isIaq ? Math.round(e.s / e.n) : rnd(e.s / e.n));
       }
       if (vals.size === 0) return null;
 
@@ -1100,10 +1140,10 @@ export function useMonthSeries(module: DashModule, siteId: string | undefined, m
           let qc = supabase!.from("telemetry_hourly")
             .select("ts_hour, metric, value_avg").eq("site_id", siteId)
             .gte("ts_hour", fromUtc).lte("ts_hour", toUtc)
-            .in("metric", (metricsFor(module)[isIaq ? "co2" : airMetric] ?? AIR_METRICS.co2).ids);
+            .in("metric", isIaq ? IAQ_IDS : (metricsFor(module)[airMetric] ?? AIR_METRICS.co2).ids);
           if (probeIds && probeIds.length > 0) qc = qc.in("device_id", probeIds.slice(0, 50));
           const { data: hr } = await qc;
-          for (const r of (hr || []) as unknown as HourRow[]) {
+          for (const r of (isIaq ? iaq.reduce((hr || []) as unknown as HourRow[], x => x.ts_hour) : (hr || []) as unknown as HourRow[])) {
             if (r.value_avg == null) continue;
             put(r.ts_hour, Number(r.value_avg), "avgCount", counts);
           }
@@ -1111,7 +1151,7 @@ export function useMonthSeries(module: DashModule, siteId: string | undefined, m
           for (let d2 = 0; d2 < nDays; d2++) for (let h2 = 0; h2 < 24; h2++) {
             if (counts[d2][h2] > 0) {
               const mean = hours[d2][h2]! / counts[d2][h2];
-              hours[d2][h2] = isIaq ? iaq.score(mean) : rndH(mean);
+              hours[d2][h2] = isIaq ? Math.round(mean) : rndH(mean);
             }
           }
         }
@@ -1208,17 +1248,17 @@ export function useRangeSeries(module: DashModule, siteId: string | undefined, f
         let qr = supabase!.from("telemetry_daily")
           .select("ts_day, metric, value_avg").eq("site_id", siteId)
           .gte("ts_day", fromKey).lte("ts_day", toKey)
-          .in("metric", (metricsFor(module)[isIaq ? "co2" : airMetric] ?? AIR_METRICS.co2).ids);
+          .in("metric", isIaq ? IAQ_IDS : (metricsFor(module)[airMetric] ?? AIR_METRICS.co2).ids);
         if (probeIds && probeIds.length > 0) qr = qr.in("device_id", probeIds.slice(0, 50));
         const { data } = await qr;
         const agg = new Map<string, { s: number; n: number }>();
-        for (const r of (data || []) as unknown as DayRow[]) {
+        for (const r of (isIaq ? iaq.reduce((data || []) as unknown as DayRow[], x => x.ts_day) : (data || []) as unknown as DayRow[])) {
           if (r.value_avg == null) continue;
           const e = agg.get(r.ts_day) || { s: 0, n: 0 };
           e.s += Number(r.value_avg); e.n++;
           agg.set(r.ts_day, e);
         }
-        for (const [k, e] of agg) vals.set(k, isIaq ? iaq.score(e.s / e.n) : rnd(e.s / e.n));
+        for (const [k, e] of agg) vals.set(k, isIaq ? Math.round(e.s / e.n) : rnd(e.s / e.n));
       }
       if (vals.size === 0) return null;
       const days = keys.map(date => ({ date, v: vals.has(date) ? (module === "energy" ? Math.round(vals.get(date)!) : vals.get(date)!) : null }));
@@ -1333,10 +1373,10 @@ export function useYearSeries(module: DashModule, siteId: string | undefined, ye
         let qy = supabase!.from("telemetry_daily")
           .select("ts_day, metric, value_avg").eq("site_id", siteId)
           .gte("ts_day", first).lte("ts_day", last)
-          .in("metric", (metricsFor(module)[isIaq ? "co2" : airMetric] ?? AIR_METRICS.co2).ids);
+          .in("metric", isIaq ? IAQ_IDS : (metricsFor(module)[airMetric] ?? AIR_METRICS.co2).ids);
         if (probeIds && probeIds.length > 0) qy = qy.in("device_id", probeIds.slice(0, 50));
         const { data } = await qy;
-        for (const r of (data || []) as unknown as DayRow[]) {
+        for (const r of (isIaq ? iaq.reduce((data || []) as unknown as DayRow[], x => x.ts_day) : (data || []) as unknown as DayRow[])) {
           if (r.value_avg == null) continue;
           const m = Number(r.ts_day.slice(5, 7));
           const e = byMonth.get(m) || { s: 0, n: 0 };
@@ -1351,7 +1391,7 @@ export function useYearSeries(module: DashModule, siteId: string | undefined, ye
       const months: YearMonth[] = Array.from({ length: 12 }, (_, i) => {
         const e = byMonth.get(i + 1);
         if (!e) return { m: i + 1, v: null };
-        const v = module === "energy" ? Math.round(e.s) : isIaq ? iaq.score(e.s / e.n) : rnd(e.s / e.n);
+        const v = module === "energy" ? Math.round(e.s) : isIaq ? Math.round(e.s / e.n) : rnd(e.s / e.n);
         return { m: i + 1, v };
       });
       const present = months.filter(x => x.v != null).map(x => x.v!);
@@ -1360,7 +1400,7 @@ export function useYearSeries(module: DashModule, siteId: string | undefined, ye
         Array.from({ length: 31 }, (_, di) => {
           const e = byDay.get(`${year}-${String(mi + 1).padStart(2, "0")}-${String(di + 1).padStart(2, "0")}`);
           if (!e) return null;
-          return module === "energy" ? Math.round(e.s) : isIaq ? iaq.score(e.s / e.n) : rnd(e.s / e.n);
+          return module === "energy" ? Math.round(e.s) : isIaq ? Math.round(e.s / e.n) : rnd(e.s / e.n);
         }),
       );
       return {

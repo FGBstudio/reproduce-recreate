@@ -45,10 +45,10 @@ const TABS: TabDef[] = [
   {
     id: "iaq", group: "air", label: "IAQ", icon: Gauge, defKey: "xp.def_iaq",
     levels: [
-      { nameKey: "xp.lvl_excellent", range: "≥ 85", adviceKey: "xp.iaq_l1", color: C.exc, match: v => v >= 85 },
-      { nameKey: "xp.lvl_good", range: "70–84", adviceKey: "xp.iaq_l2", color: C.good, match: v => v >= 70 && v < 85 },
-      { nameKey: "xp.lvl_moderate", range: "50–69", adviceKey: "xp.iaq_l3", color: C.mod, match: v => v >= 50 && v < 70 },
-      { nameKey: "xp.lvl_poor", range: "< 50", adviceKey: "xp.iaq_l4", color: C.poor, match: v => v < 50 },
+      { nameKey: "md.v_air_verygood", range: "≥ 85", adviceKey: "xp.iaq_l1", color: C.exc, match: v => v >= 85 },
+      { nameKey: "md.v_air_good", range: "65–84", adviceKey: "xp.iaq_l2", color: C.good, match: v => v >= 65 && v < 85 },
+      { nameKey: "md.v_air_ok", range: "40–64", adviceKey: "xp.iaq_l3", color: C.mod, match: v => v >= 40 && v < 65 },
+      { nameKey: "md.v_air_critical", range: "< 40", adviceKey: "xp.iaq_l4", color: C.poor, match: v => v < 40 },
     ],
   },
   {

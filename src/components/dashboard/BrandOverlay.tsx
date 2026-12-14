@@ -4,7 +4,7 @@ import { useAggregatedSiteData, type SiteState } from "@/hooks/useAggregatedSite
 import type { Project } from "@/lib/data";
 import { useClientOverviewKpis } from "@/hooks/useClientOverviewKpis";
 import { useUserScope } from "@/hooks/useUserScope";
-import { CO2_THRESHOLDS, scoreToLevel, co2Level } from "@/lib/airQuality";
+import { CO2_THRESHOLDS, airBand, co2Level } from "@/lib/airQuality";
 import { CERTIFICATIONS_OVERVIEW } from "@/lib/features";
 import CertificationsOverview from "./CertificationsOverview";
 import {
@@ -531,7 +531,7 @@ const BrandOverlay = ({ selectedBrand, selectedHolding, visible = true, currentR
       : [
           {
             v: airTrends?.iaqNow
-              ? `${airTrends.iaqNow.score} · ${levelWord(scoreToLevel(airTrends.iaqNow.score))}${airTrends.iaqNow.delta != null ? (airTrends.iaqNow.delta >= 0 ? ` · ▲ ${airTrends.iaqNow.delta}` : ` · ▼ ${Math.abs(airTrends.iaqNow.delta)}`) : ''}`
+              ? `${airTrends.iaqNow.score} · ${airBand(airTrends.iaqNow.score)}${airTrends.iaqNow.delta != null ? (airTrends.iaqNow.delta >= 0 ? ` · ▲ ${airTrends.iaqNow.delta}` : ` · ▼ ${Math.abs(airTrends.iaqNow.delta)}`) : ''}`
               : '—',
             l: 'IAQ Index + trend',
             m: 'Aggregated worst-pollutant index across monitored sites · delta vs last month.',

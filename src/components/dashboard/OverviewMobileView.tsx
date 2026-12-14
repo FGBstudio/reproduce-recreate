@@ -24,6 +24,7 @@ import { AirRibbonFx, EnergyCircuitFx, WaterRippleFx } from "./DeviceFx";
 import { AlertsSensorsPanel } from "./mobile-dash/AlertsSensors";
 import { performanceColor, ratioFromLimit, ratioFromScore } from "@/lib/gradientColor";
 import ExplainSheet from "@/components/dashboard/ExplainSheet";
+import { airBand, type AirBand } from "@/lib/airQuality";
 
 type StatusLevel = "GOOD" | "OK" | "WARNING" | "CRITICAL" | "NO_DATA";
 
@@ -102,6 +103,11 @@ const CERT_LOGOS: Record<string, string> = {
   LEED: "/leed_logo.webp",
   WELL: "/well_logo.webp",
   BREEAM: "/breeam_logo.webp",
+};
+
+/** Air verdict words = the four bands of the air index, as on the desktop. */
+const AIR_BAND_KEY: Record<AirBand, string> = {
+  "Very Good": "md.v_air_verygood", "Good": "md.v_air_good", "OK": "md.v_air_ok", "Critical": "md.v_air_critical",
 };
 
 const VERDICT_KEY: Record<StatusLevel, string> = {
@@ -900,7 +906,7 @@ export const OverviewMobileView = ({
         ink={air.level === "OK" ? FAIR.ink : undefined}
         onExplain={moduleConfig.air.enabled ? () => setExplainTab("co2") : undefined}
         explainLabel={t("ovm.explain")}
-        verdict={t(VERDICT_KEY[air.level])}
+        verdict={air.level === "NO_DATA" ? t(VERDICT_KEY.NO_DATA) : t(AIR_BAND_KEY[airBand(air.score)])}
         scoreLine={t("ovm.iaq_line").replace("{s}", String(air.score))}
         values={moduleConfig.air.enabled ? [
           { value: fmtInt(airMetrics.avgCo2), unit: "ppm", label: t("ovm.avg_co2") },
