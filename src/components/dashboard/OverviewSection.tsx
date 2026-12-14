@@ -1240,12 +1240,14 @@ export const OverviewSection = ({ project, moduleConfig, timePeriod, dateRange, 
   return (
     <div className="px-3 md:px-16 mb-4 md:mb-8">
       {/* ── LAYOUT ORIZZONTALE TOP: ScoreHero + Site Fingerprint affiancati e stessa altezza ── */}
-      <div className="flex flex-col lg:flex-row gap-4 mb-4 md:mb-6 items-stretch">
+      {/* Side by side from xl (1280px), not lg: at 1024-1279px the score
+          card was ~440px wide and its five pills broke onto two rows. */}
+      <div className="flex flex-col xl:flex-row gap-4 mb-4 md:mb-6 items-stretch">
         {/* Niente h-full sui figli: con items-stretch e' proprio l'height
             esplicita a impedire l'allineamento dei bordi inferiori. */}
         <ScoreHero
           isDemoSite={!!getDemoProfile(project)}
-          className="lg:flex-[2] min-w-0 w-full"
+          className="xl:flex-[2] min-w-0 w-full"
           score={overallStatus.score}
           level={overallStatus.level}
           isLive={overallStatus.isLive || (energyLimited && energyLive === true)}
@@ -1269,7 +1271,7 @@ export const OverviewSection = ({ project, moduleConfig, timePeriod, dateRange, 
         {/* La "casa" della certificazione dello store (al posto del Site
             Fingerprint, rev 14/09): logo, stato e livello; con piu' schemi
             un mini-deck sfogliabile. Click -> sezione certificazioni. */}
-        <Card className="w-full lg:flex-1 lg:basis-[380px] lg:max-w-[420px] p-6 flex flex-col bg-white border border-gray-100 shadow-sm transition-all hover:shadow-md">
+        <Card className="w-full xl:flex-1 xl:basis-[380px] xl:max-w-[420px] p-6 flex flex-col bg-white border border-gray-100 shadow-sm transition-all hover:shadow-md">
           <div className="text-xs font-bold tracking-widest text-slate-600 uppercase mb-2 w-full text-center">Certification</div>
           <CertificationHomeCard certs={buildingCerts} onOpen={onNavigate ? () => onNavigate("certification") : undefined} />
         </Card>
