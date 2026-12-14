@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useCallback, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useCallback, useEffect, useRef, ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { User as SupabaseUser, Session } from '@supabase/supabase-js';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import { authRedirectUrl } from '@/lib/native';
@@ -26,6 +27,9 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [session, setSession] = useState<Session | null>(null);
+  const queryClient = useQueryClient();
+  /** undefined = no auth event seen yet (the first one never clears). */
+  const lastUserIdRef = useRef<string | null | undefined>(undefined);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
 
   // Fetch user profile and role from database
@@ -111,6 +115,16 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     // Set up auth state listener FIRST
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event, currentSession) => {
+        // The data cache is keyed by query, not by user: without this, a
+        // person signing in after another one in the same page (no reload)
+        // was shown the previous account's figures until they went stale
+        // (seen 14/12/2026: a client got the intro numbers of an FGB admin).
+        const nextUserId = currentSession?.user?.id ?? null;
+        if (lastUserIdRef.current !== undefined && lastUserIdRef.current !== nextUserId) {
+          // reset (not clear): mounted queries are refetched as the new user.
+          void queryClient.resetQueries();
+        }
+        lastUserIdRef.current = nextUserId;
         
         if (event === 'PASSWORD_RECOVERY') {
           setIsPasswordRecovery(true);
@@ -145,7 +159,7 @@ export const AuthProvider = ({ children }: AuthProviderProps) => {
     return () => {
       subscription.unsubscribe();
     };
-  }, [fetchUserData]);
+  }, [fetchUserData, queryClient]);
 
   // Real Supabase login
   const login = useCallback(async (email: string, password: string) => {
