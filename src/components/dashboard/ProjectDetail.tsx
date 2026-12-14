@@ -1793,8 +1793,12 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
     const groupedMap = new Map<string, any>();
 
     rawData.forEach((d) => {
-      // 1. SKIP energy metrics so the chart stays pure kW
-      if (d.metric === 'energy.active_energy') return;
+      // 1. Only power (kW) goes in this chart. The query also asks for
+      // env.temperature and, when the energy tables are empty, falls back to
+      // the generic telemetry of ALL the site's devices: the air probes'
+      // temperatures were then summed and drawn as "Other" kW (3 probes at
+      // 30 °C = a flat 90 kW line on a site whose meters are silent).
+      if (typeof d.metric !== 'string' || !d.metric.startsWith('energy.') || !d.metric.endsWith('_kw')) return;
       const rawTs = d.ts_bucket || d.ts || d.ts_hour || d.ts_day;
       const dateObj = parseTimestamp(rawTs);
 
