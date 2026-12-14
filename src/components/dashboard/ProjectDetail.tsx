@@ -5433,9 +5433,12 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                           <ExportButtons chartRef={powerConsRef} data={powerDistributionData} filename="power-consumption" onExpand={() => setFullscreenChart('powerCons')} />
                         </div>
 
-                        <div className="flex items-center gap-4 flex-1 min-h-[200px]">
+                        {/* flex-wrap + a minimum width for the legend: in a
+                            narrow card the donut took its fixed 160px and the
+                            legend was squeezed to one word per line. */}
+                        <div className="flex flex-wrap items-center justify-center gap-4 flex-1 min-h-[200px]">
                            {/* Legenda Scrollabile */}
-                           <div className="space-y-1.5 flex-1 max-h-[180px] overflow-y-auto pr-2 custom-scrollbar">
+                           <div className="space-y-1.5 flex-1 min-w-[150px] max-h-[180px] overflow-y-auto pr-2 custom-scrollbar">
                               {powerDistributionData.length === 0 ? (
                                 <div className="text-sm text-muted-foreground italic">No real-time data</div>
                               ) : (
@@ -5760,7 +5763,12 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                 <LazySlides current={currentSlide} forceMount={isGeneratingPdf}>
                 {/* Slide 1: Overview + Building Grid */}
                 <div className="w-full flex-shrink-0 px-4 md:px-16 overflow-y-auto pb-4">
-                  <div className="w-full grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6">
+                  {/* Two columns only from 1400px: the right column is itself
+                      split in two (alerts + sensor health), so at 1024-1399px
+                      each widget had ~220-270px and its text broke up
+                      ("TRU LAY STA", "Medium0"). Below 1400px the summary
+                      takes the full width and the two widgets share a row. */}
+                  <div className="w-full grid grid-cols-1 min-[1400px]:grid-cols-2 gap-4 md:gap-6">
                     {/* Air Quality Overview Card */}
                     {(() => {
                       // ONE verdict on air, the same as the site overview: the
@@ -5788,7 +5796,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                         <div ref={airQualityRef} className={`col-span-1 ${airCardClass} flex flex-col`}>
                           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
                             <div className="flex items-center gap-4">
-                              <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full ${getAqBgColor(dynamicAq)} ${getAqColor(dynamicAq)} text-[11px] font-semibold tracking-wider uppercase`}>
+                              <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full ${getAqBgColor(dynamicAq)} ${getAqColor(dynamicAq)} text-[11px] font-semibold tracking-wider uppercase whitespace-nowrap`}>
                                 {isToday && !isAirLatestStale && (
                                   <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" />
                                 )}
@@ -5896,12 +5904,12 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                     <div className="col-span-1 grid grid-rows-2 md:grid-rows-1 md:grid-cols-2 gap-4 h-full">
                       <div className={`${airCardClass} h-full flex flex-col`}>
                         <h3 className="text-sm font-bold text-gray-800 tracking-tight mb-3">{t('pd.site_alerts.title')}</h3>
-                        <div className="flex-1 min-h-0 relative lg:overflow-hidden">
+                        <div className="flex-1 min-h-0 relative min-[1400px]:overflow-hidden">
                           {/* Su mobile il contenuto fluisce ad altezza naturale (la slide
                               scrolla già): il pattern absolute+scroll interno collassava la
-                              card a solo titolo o tagliava il contenuto. Da lg: layout
+                              card a solo titolo o tagliava il contenuto. Da 1400px (due colonne): layout
                               compatto con scroll interno come prima. */}
-                          <div className="lg:absolute lg:inset-0 lg:overflow-y-auto lg:pr-1 stylish-scrollbar">
+                          <div className="min-[1400px]:absolute min-[1400px]:inset-0 min-[1400px]:overflow-y-auto min-[1400px]:pr-1 stylish-scrollbar">
                             <SiteAlertsWidget alertStatus={pdAlertStatus} moduleFilter="air" />
                           </div>
                         </div>
@@ -5911,12 +5919,12 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                         <h3 className="text-sm font-bold text-slate-800 tracking-tight mb-3 flex items-center justify-between">
                           Sensor Health
                         </h3>
-                        <div className="flex-1 min-h-0 relative lg:overflow-hidden">
+                        <div className="flex-1 min-h-0 relative min-[1400px]:overflow-hidden">
                           {/* Su mobile il contenuto fluisce ad altezza naturale (la slide
                               scrolla già): il pattern absolute+scroll interno collassava la
-                              card a solo titolo o tagliava il contenuto. Da lg: layout
+                              card a solo titolo o tagliava il contenuto. Da 1400px (due colonne): layout
                               compatto con scroll interno come prima. */}
-                          <div className="lg:absolute lg:inset-0 lg:overflow-y-auto lg:pr-1 stylish-scrollbar">
+                          <div className="min-[1400px]:absolute min-[1400px]:inset-0 min-[1400px]:overflow-y-auto min-[1400px]:pr-1 stylish-scrollbar">
                             <SensorHealthWidget siteId={project?.siteId} moduleFilter="air" />
                           </div>
                         </div>
