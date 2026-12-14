@@ -920,7 +920,13 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
         prevEnd = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
         break;
       }
-      case 'month': {
+      // NB: 'month' is a ROLLING 30 days and 'year' a rolling 12 months
+      // (getTimeRangeParams). They used to be compared with "1st of last month
+      // → same day" and "1 Jan last year → same day": 30 days against ~14,
+      // which showed e.g. +144% on a store whose consumption was flat.
+      // 'month' now falls to the default (the 30 days before), 'year' shifts
+      // both ends back one year; the calendar comparisons stay on mtd / ytd.
+      case 'mtd': {
         // Current: 1st of this month → now | Prev: 1st of last month → last month same day/hour
         const prevMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
         // Same day/time last month, clamped to end of prev month
@@ -935,6 +941,13 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
         break;
       }
       case 'year': {
+        prevStart = new Date(timeRange.start);
+        prevStart.setFullYear(prevStart.getFullYear() - 1);
+        prevEnd = new Date(now);
+        prevEnd.setFullYear(prevEnd.getFullYear() - 1);
+        break;
+      }
+      case 'ytd': {
         // Current: Jan 1 this year → now | Prev: Jan 1 last year → last year same day/hour
         prevStart = new Date(now.getFullYear() - 1, 0, 1);
         const prevYearEnd = new Date(now);
@@ -2446,15 +2459,16 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
     const currentKwh = sumGeneralKwh(energyTimeseriesResp?.data);
     const prevKwh = sumGeneralKwh(prevEnergyTimeseriesResp?.data);
 
-    // Guard: if prev is 0 or no data, show realistic demo efficiency delta
-    if (prevKwh <= 0) {
-      return { delta: -4, noData: false };
+    // No consumption in one of the two periods: there is nothing to compare.
+    // (This used to return an invented -4%: a made-up saving shown as real.)
+    if (prevKwh <= 0 || currentKwh <= 0) {
+      return { delta: null as number | null, noData: true };
     }
 
     // ((curr - prev) / prev) * 100 → negative = saving
     const delta = Math.round(((currentKwh - prevKwh) / prevKwh) * 100);
 
-    return { delta, noData: false };
+    return { delta: delta as number | null, noData: false };
   }, [energyTimeseriesResp, prevEnergyTimeseriesResp, deviceMap]);
 
   // Efficiency comparison subtitle
@@ -2465,8 +2479,10 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
     const labels: Record<string, { en: string; it: string }> = {
       today: { en: 'vs yesterday (same time)', it: 'vs ieri (stessa ora)' },
       week: { en: 'vs prev. week (same days)', it: 'vs sett. prec. (stessi giorni)' },
-      month: { en: 'vs prev. month (same days)', it: 'vs mese prec. (stessi giorni)' },
-      year: { en: 'vs last year (YTD)', it: "vs anno prec. (YTD)" },
+      month: { en: 'vs previous 30 days', it: 'vs 30 giorni precedenti' },
+      mtd: { en: 'vs prev. month (same days)', it: 'vs mese prec. (stessi giorni)' },
+      year: { en: 'vs previous 12 months', it: 'vs 12 mesi precedenti' },
+      ytd: { en: 'vs last year (YTD)', it: "vs anno prec. (YTD)" },
       custom: { en: 'vs prev. period', it: 'vs periodo prec.' },
     };
     const key = timePeriod as string;
