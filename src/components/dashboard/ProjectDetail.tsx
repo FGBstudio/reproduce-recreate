@@ -4909,19 +4909,34 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                       </div>
                       <div className="flex items-center gap-4 md:gap-6">
                         {/* Legenda a Sinistra */}
-                        <div className="space-y-1.5 md:space-y-2 flex-1 max-h-[160px] overflow-y-auto pr-2 custom-scrollbar">
+                        <div className="space-y-2.5 md:space-y-3 flex-1 min-w-0 max-h-[160px] overflow-y-auto pr-2 custom-scrollbar">
                           {energyDistributionData.length === 0 ? (
                             <div className="text-sm text-muted-foreground italic">No data available</div>
                           ) : (
-                            energyDistributionData.map((item, idx) => (
-                              <div key={idx} className="flex items-center gap-2">
-                                <span className="w-2.5 h-2.5 md:w-3 md:h-3 rounded-full flex-shrink-0" style={{ backgroundColor: item.color }} />
-                                <span className="text-xs md:text-sm text-gray-600 truncate" title={item.name}>{item.name}</span>
-                                <span className="text-xs md:text-sm font-semibold text-gray-800 ml-auto">
-                                  {item.value.toLocaleString('it-IT', { maximumFractionDigits: 0 })} kWh
-                                </span>
-                              </div>
-                            ))
+                            energyDistributionData.map((item, idx) => {
+                              // Share of the slices actually drawn, so the figures match the ring.
+                              const slicesTotal = energyDistributionData.reduce((s, d) => s + (d.value || 0), 0);
+                              const share = slicesTotal > 0 ? (item.value / slicesTotal) * 100 : 0;
+                              return (
+                                <div key={idx}>
+                                  <div className="flex items-baseline gap-2 md:gap-3">
+                                    <span className="flex items-center gap-2 min-w-0 flex-1">
+                                      <span className="w-2.5 h-2.5 md:w-3 md:h-3 rounded-full flex-shrink-0" style={{ backgroundColor: item.color }} />
+                                      <span className="text-xs md:text-sm text-gray-600 truncate" title={item.name}>{item.name}</span>
+                                    </span>
+                                    <span className="text-base md:text-xl font-semibold text-gray-800 tabular-nums whitespace-nowrap">
+                                      {share.toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%
+                                    </span>
+                                    <span className="text-[11px] md:text-sm text-muted-foreground tabular-nums whitespace-nowrap text-right min-w-[64px] md:min-w-[84px]">
+                                      {item.value.toLocaleString('it-IT', { maximumFractionDigits: 0 })} kWh
+                                    </span>
+                                  </div>
+                                  <div className="mt-1 h-1.5 rounded-full bg-gray-100 overflow-hidden">
+                                    <div className="h-full rounded-full" style={{ width: `${share}%`, backgroundColor: item.color }} />
+                                  </div>
+                                </div>
+                              );
+                            })
                           )}
                         </div>
 
