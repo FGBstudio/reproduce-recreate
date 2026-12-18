@@ -1,5 +1,6 @@
 import { useState, useMemo, useRef, ReactNode, useCallback, TouchEvent, useEffect, Fragment, Children } from "react";
 import { hapticLight } from "@/lib/native";
+import { ENERGY_CATEGORY_COLORS } from "@/lib/energyCategoryColors";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Wind, Thermometer, Droplet, Droplets, Award, Lightbulb, Cloud, Image, FileJson, FileSpreadsheet, Maximize2, X, Building2, Tag, FileText, Loader2, LayoutDashboard, Activity, Gauge, Sparkles, Settings, Zap, Receipt, Info, AlertTriangle } from "lucide-react";
 // MODIFICA 1: Import aggiornati per supportare dati reali
@@ -2328,9 +2329,9 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
         totalPlugs += (d.Plugs || 0) * bucketHours;
       });
       return [
-        { name: 'HVAC', value: Math.round(totalHvac), color: '#006367' },
-        { name: 'Lighting', value: Math.round(totalLighting), color: '#e63f26' },
-        { name: 'Plugs & Loads', value: Math.round(totalPlugs), color: '#f8cbcc' },
+        { name: 'HVAC', value: Math.round(totalHvac), color: ENERGY_CATEGORY_COLORS.HVAC },
+        { name: 'Lighting', value: Math.round(totalLighting), color: ENERGY_CATEGORY_COLORS.Lighting },
+        { name: 'Plugs & Loads', value: Math.round(totalPlugs), color: ENERGY_CATEGORY_COLORS.Plugs },
       ];
     }
 
@@ -2369,22 +2370,22 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
         const subTotal = totalHVAC + totalLighting + totalPlugs + totalOtherDefined;
         
         if (subTotal === 0 && totalGeneral > 0) {
-            segments.push({ name: 'General', value: totalGeneral, color: '#009193' }); 
+            segments.push({ name: 'General', value: totalGeneral, color: ENERGY_CATEGORY_COLORS.General }); 
         } 
         else {
-            if (totalHVAC > 0) segments.push({ name: 'HVAC', value: totalHVAC, color: '#006367' }); 
-            if (totalLighting > 0) segments.push({ name: 'Lighting', value: totalLighting, color: '#e63f26' }); 
-            if (totalPlugs > 0) segments.push({ name: 'Plugs & Loads', value: totalPlugs, color: '#f8cbcc' }); 
-            if (totalOtherDefined > 0) segments.push({ name: 'Other Devices', value: totalOtherDefined, color: '#911140' }); 
+            if (totalHVAC > 0) segments.push({ name: 'HVAC', value: totalHVAC, color: ENERGY_CATEGORY_COLORS.HVAC }); 
+            if (totalLighting > 0) segments.push({ name: 'Lighting', value: totalLighting, color: ENERGY_CATEGORY_COLORS.Lighting }); 
+            if (totalPlugs > 0) segments.push({ name: 'Plugs & Loads', value: totalPlugs, color: ENERGY_CATEGORY_COLORS.Plugs }); 
+            if (totalOtherDefined > 0) segments.push({ name: 'Other Devices', value: totalOtherDefined, color: ENERGY_CATEGORY_COLORS.OtherDevices }); 
 
             const remainder = Math.max(0, totalGeneral - subTotal);
             if (remainder > 1) {
-                 segments.push({ name: 'Other', value: remainder, color: '#a0d5d6' }); 
+                 segments.push({ name: 'Other', value: remainder, color: ENERGY_CATEGORY_COLORS.Other }); 
             }
         }
     } else {
         if (deviceTotals.size === 0 && totalGeneral > 0) {
-             segments.push({ name: 'General', value: totalGeneral, color: '#009193' });
+             segments.push({ name: 'General', value: totalGeneral, color: ENERGY_CATEGORY_COLORS.General });
         } else {
             const sortedDevices = Array.from(deviceTotals.entries()).sort((a, b) => b[1] - a[1]);
             sortedDevices.forEach((entry, index) => {
@@ -3194,18 +3195,18 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
       const hasSubMeters = (bp.hvac !== undefined || bp.lighting !== undefined || bp.plugs !== undefined);
       
       if (!hasSubMeters && bp.totalGeneral !== undefined) {
-        segments.push({ name: isSim ? 'General (simulated)' : 'General', value: bp.totalGeneral, color: '#009193' });
+        segments.push({ name: isSim ? 'General (simulated)' : 'General', value: bp.totalGeneral, color: ENERGY_CATEGORY_COLORS.General });
       } else {
-        if (bp.hvac !== undefined && bp.hvac > 0) segments.push({ name: isSim ? 'HVAC (simulated)' : 'HVAC', value: bp.hvac, color: '#006367' });
-        if (bp.lighting !== undefined && bp.lighting > 0) segments.push({ name: isSim ? 'Lighting (simulated)' : 'Lighting', value: bp.lighting, color: '#e63f26' });
-        if (bp.plugs !== undefined && bp.plugs > 0) segments.push({ name: isSim ? 'Plugs & Loads (simulated)' : 'Plugs & Loads', value: bp.plugs, color: '#f8cbcc' });
-        if (bp.other !== undefined && bp.other > 0.1) segments.push({ name: isSim ? 'Other (simulated)' : 'Other', value: bp.other, color: '#a0d5d6' });
+        if (bp.hvac !== undefined && bp.hvac > 0) segments.push({ name: isSim ? 'HVAC (simulated)' : 'HVAC', value: bp.hvac, color: ENERGY_CATEGORY_COLORS.HVAC });
+        if (bp.lighting !== undefined && bp.lighting > 0) segments.push({ name: isSim ? 'Lighting (simulated)' : 'Lighting', value: bp.lighting, color: ENERGY_CATEGORY_COLORS.Lighting });
+        if (bp.plugs !== undefined && bp.plugs > 0) segments.push({ name: isSim ? 'Plugs & Loads (simulated)' : 'Plugs & Loads', value: bp.plugs, color: ENERGY_CATEGORY_COLORS.Plugs });
+        if (bp.other !== undefined && bp.other > 0.1) segments.push({ name: isSim ? 'Other (simulated)' : 'Other', value: bp.other, color: ENERGY_CATEGORY_COLORS.Other });
       }
     } else {
       // Vista Device
       if (!bp.deviceBreakdown || bp.deviceBreakdown.size === 0) {
         if (bp.totalGeneral !== undefined) {
-          segments.push({ name: isSim ? 'General (simulated)' : 'General', value: bp.totalGeneral, color: '#009193' });
+          segments.push({ name: isSim ? 'General (simulated)' : 'General', value: bp.totalGeneral, color: ENERGY_CATEGORY_COLORS.General });
         }
       } else {
         const entries = (Array.from(bp.deviceBreakdown.values()) as { label: string; category: string; value: number }[])
@@ -3337,11 +3338,11 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
 
   // Helper per colori barre (Category o Device palette)
   const getBarColor = (key: string, index: number) => {
-      if (key === 'General') return '#009193'; // FGB Teal
-      if (key === 'HVAC') return '#006367'; // Dark Teal
-      if (key === 'Lighting') return '#e63f26'; // Orange-Red
-      if (key === 'Plugs') return '#f8cbcc'; // Pink Light
-      if (key === 'Other') return '#911140'; // Burgundy
+      if (key === 'General') return ENERGY_CATEGORY_COLORS.General;
+      if (key === 'HVAC') return ENERGY_CATEGORY_COLORS.HVAC;
+      if (key === 'Lighting') return ENERGY_CATEGORY_COLORS.Lighting;
+      if (key === 'Plugs') return ENERGY_CATEGORY_COLORS.Plugs;
+      if (key === 'Other') return ENERGY_CATEGORY_COLORS.Other;
       
       // Fallback per Devices View (cicla palette)
       return FGB_PALETTE[index % FGB_PALETTE.length];
@@ -4823,7 +4824,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                                 <Area 
                                   type="monotone" 
                                   dataKey="General" 
-                                  stroke="#009193" 
+                                  stroke={ENERGY_CATEGORY_COLORS.General} 
                                   fillOpacity={1} 
                                   fill="url(#colorGeneral)" 
                                   strokeWidth={2}
@@ -4834,7 +4835,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                               <Area 
                                 type="monotone" 
                                 dataKey="Other" 
-                                stroke="#64748B" 
+                                stroke={ENERGY_CATEGORY_COLORS.Other} 
                                 fillOpacity={1} 
                                 fill={isSimulationMode ? "url(#colorOtherSim)" : "url(#colorOther)"} 
                                 strokeWidth={2}
@@ -4846,7 +4847,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                                 <Area 
                                   type="monotone" 
                                   dataKey="Plugs" 
-                                  stroke="#3B82F6" 
+                                  stroke={ENERGY_CATEGORY_COLORS.Plugs} 
                                   fillOpacity={1} 
                                   fill="url(#colorPlugsSim)" 
                                   strokeWidth={2}
@@ -4858,7 +4859,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                               <Area 
                                 type="monotone" 
                                 dataKey="Lighting" 
-                                stroke="#F59E0B" 
+                                stroke={ENERGY_CATEGORY_COLORS.Lighting} 
                                 fillOpacity={1} 
                                 fill={isSimulationMode ? "url(#colorLightingSim)" : "url(#colorLighting)"} 
                                 strokeWidth={2}
@@ -4869,7 +4870,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                               <Area 
                                 type="monotone" 
                                 dataKey="HVAC" 
-                                stroke="#0F766E" 
+                                stroke={ENERGY_CATEGORY_COLORS.HVAC} 
                                 fillOpacity={1} 
                                 fill={isSimulationMode ? "url(#colorHVACSim)" : "url(#colorHVAC)"} 
                                 strokeWidth={2}
@@ -7291,12 +7292,12 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
             {energyViewMode === 'category' ? (
               <>
                 {!isSimulationMode && (
-                  <Area type="monotone" dataKey="General" stroke="#009193" fillOpacity={1} fill="url(#colorGeneralFS)" name="General" />
+                  <Area type="monotone" dataKey="General" stroke={ENERGY_CATEGORY_COLORS.General} fillOpacity={1} fill="url(#colorGeneralFS)" name="General" />
                 )}
                 <Area 
                   type="monotone" 
                   dataKey="Other" 
-                  stroke="#64748B" 
+                  stroke={ENERGY_CATEGORY_COLORS.Other} 
                   fillOpacity={1} 
                   fill={isSimulationMode ? "url(#colorOtherSimFS)" : "url(#colorOtherFS)"} 
                   strokeWidth={2}
@@ -7307,7 +7308,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                   <Area 
                     type="monotone" 
                     dataKey="Plugs" 
-                    stroke="#3B82F6" 
+                    stroke={ENERGY_CATEGORY_COLORS.Plugs} 
                     fillOpacity={1} 
                     fill="url(#colorPlugsSimFS)" 
                     strokeWidth={2}
@@ -7318,7 +7319,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                 <Area 
                   type="monotone" 
                   dataKey="Lighting" 
-                  stroke="#F59E0B" 
+                  stroke={ENERGY_CATEGORY_COLORS.Lighting} 
                   fillOpacity={1} 
                   fill={isSimulationMode ? "url(#colorLightingSimFS)" : "url(#colorLightingFS)"} 
                   strokeWidth={2}
@@ -7328,7 +7329,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                 <Area 
                   type="monotone" 
                   dataKey="HVAC" 
-                  stroke="#0F766E" 
+                  stroke={ENERGY_CATEGORY_COLORS.HVAC} 
                   fillOpacity={1} 
                   fill={isSimulationMode ? "url(#colorHVACSimFS)" : "url(#colorHVACFS)"} 
                   strokeWidth={2}
