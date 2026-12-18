@@ -291,7 +291,7 @@ const PostLoginOnboarding: React.FC<Props> = ({ onComplete }) => {
       <div className="min-[901px]:hidden sticky top-0 z-[85]">
         <MobileAppHeader variant="light" scrolled={showPill} action={{ label: "Dashboard →", onClick: onComplete }} />
       </div>
-      <div aria-hidden className="fgbw-logo max-[900px]:hidden" style={{ transition: "color .35s ease", color: onDark ? "#fff" : TEAL }}>
+      <div aria-hidden className={`fgbw-logo max-[900px]:hidden${onDark ? " fgbw-logo--chip fgbw-logo--dark" : showPill ? " fgbw-logo--chip" : ""}`} style={{ color: onDark ? "#fff" : TEAL }}>
         FGB
         <span style={{ display: "block", fontSize: 9, letterSpacing: "0.08em", fontWeight: 400, color: onDark ? "#ffffff99" : SUB, marginTop: 2 }}>Future Green Building</span>
       </div>
@@ -347,7 +347,16 @@ const PostLoginOnboarding: React.FC<Props> = ({ onComplete }) => {
         @keyframes fgbwMarquee{to{transform:translateX(-50%)}}
         .fgbw-newscard{border-radius:24px;overflow:hidden;background:#fff;border:1px solid #e4e7e4;transition:transform .5s ${EASE},box-shadow .5s ${EASE}}
         .fgbw-newscard:hover{transform:translateY(-4px);box-shadow:0 30px 60px -30px rgba(0,0,0,.25)}
-        .fgbw-logo{position:fixed;left:36px;top:24px;z-index:85;line-height:1;font-weight:700;font-size:30px;letter-spacing:-0.03em}
+        /* The logo is fixed while the page scrolls: below ~1860px the content
+           column reaches the left edge and its text ran underneath the logo.
+           Once past the hero it sits on the same frosted chip as the pill.
+           Padding is always there (transparent on the hero) so nothing jumps. */
+        .fgbw-logo{position:fixed;left:22px;top:13px;z-index:85;line-height:1;font-weight:700;font-size:30px;letter-spacing:-0.03em;
+          padding:10px 14px 11px;border-radius:16px;border:1px solid transparent;background:transparent;
+          transition:color .35s ease,background .35s ease,border-color .35s ease}
+        .fgbw-logo--chip{background:rgba(255,255,255,.86);border-color:rgba(74,75,77,.14);
+          -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+        .fgbw-logo--chip.fgbw-logo--dark{background:rgba(1,60,64,.72);border-color:rgba(255,255,255,.16)}
         @media (prefers-reduced-motion: reduce){
           .fgbw-reveal{transition:none;opacity:1;transform:none}
           .fgbw-track{animation:none}
@@ -369,7 +378,7 @@ const PostLoginOnboarding: React.FC<Props> = ({ onComplete }) => {
             margin-left:-24px;margin-right:-24px;padding:4px 24px 14px}
           .fgbw-hw::-webkit-scrollbar{display:none}
           .fgbw-hw-card{flex:0 0 260px}
-          .fgbw-logo{left:20px;top:18px;font-size:26px}
+          .fgbw-logo{left:6px;top:7px;font-size:26px}
           .fgbw-pill{right:14px;top:14px;padding:8px 8px 8px 14px;font-size:11px}
           .fgbw-scroll section{padding-top:70px !important;padding-bottom:70px !important}
           .fgbw-scroll section.fgbw-hero{padding-top:0 !important;padding-bottom:0 !important}
