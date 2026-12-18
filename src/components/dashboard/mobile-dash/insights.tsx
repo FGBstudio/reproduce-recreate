@@ -297,7 +297,7 @@ export const BillsCompareChart = ({ months, monthLabels, labels, onOpenMonth, fm
 };
 
 /* ── Giorno / notte: i due anelli del desktop (24-Hour Energy Cycle), in
-   palette FGB — giorno teal, notte ardesia. Giorno = ore 8–20 nel fuso
+   palette FGB — giorno teal #009193, notte teal scuro #016368 (come sul PC). Giorno = ore 8–20 nel fuso
    del sito, come sul PC. ── */
 export const DayNightRings = ({ day, night, labels, fmt }: {
   day: { pct: number; kwh: number }; night: { pct: number; kwh: number };
@@ -309,8 +309,8 @@ export const DayNightRings = ({ day, night, labels, fmt }: {
     <div className="flex flex-col items-center" style={{ gap: 6 }}>
       <div className="flex items-center" style={{ gap: 4 }}>
         {icon === "sun"
-          ? <Sun className="w-3.5 h-3.5" style={{ color: AMBER }} aria-hidden />
-          : <Moon className="w-3.5 h-3.5" style={{ color: "#3c5a5e" }} aria-hidden />}
+          ? <Sun className="w-3.5 h-3.5" style={{ color: TEAL }} aria-hidden />
+          : <Moon className="w-3.5 h-3.5" style={{ color: "#016368" }} aria-hidden />}
         <span className="uppercase" style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: "0.08em", color: SUB }}>{label}</span>
       </div>
       <div className="relative" style={{ width: 64, height: 64 }}>
@@ -334,7 +334,7 @@ export const DayNightRings = ({ day, night, labels, fmt }: {
       </div>
       <div className="flex justify-around" style={{ marginTop: 10 }}>
         {ring(day.pct, TEAL, "sun", labels.day, fmt(day.kwh))}
-        {ring(night.pct, "#3c5a5e", "moon", labels.night, fmt(night.kwh))}
+        {ring(night.pct, "#016368", "moon", labels.night, fmt(night.kwh))}
       </div>
     </div>
   );

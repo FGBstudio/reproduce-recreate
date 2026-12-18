@@ -2,7 +2,7 @@ import { useState, useMemo, useRef, ReactNode, useCallback, TouchEvent, useEffec
 import { hapticLight } from "@/lib/native";
 import { ENERGY_CATEGORY_COLORS } from "@/lib/energyCategoryColors";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Wind, Thermometer, Droplet, Droplets, Award, Lightbulb, Cloud, Image, FileJson, FileSpreadsheet, Maximize2, X, Building2, Tag, FileText, Loader2, LayoutDashboard, Activity, Gauge, Sparkles, Settings, Zap, Receipt, Info, AlertTriangle } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Wind, Thermometer, Droplet, Droplets, Award, Lightbulb, Cloud, Image, FileJson, FileSpreadsheet, Maximize2, X, Building2, Tag, FileText, Loader2, LayoutDashboard, Activity, Gauge, Sparkles, Settings, Zap, Receipt, Info, AlertTriangle, Sun, Moon } from "lucide-react";
 // MODIFICA 1: Import aggiornati per supportare dati reali
 import { Project, getHoldingById } from "@/lib/data"; // Rimossa getBrandById statica
 import { useAllBrands } from "@/hooks/useRealTimeData"; // Aggiunto hook dati reali
@@ -2167,8 +2167,8 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
       dayPct: total > 0 ? Math.round((dayTotal / total) * 100) : 0,
       nightPct: total > 0 ? Math.round((nightTotal / total) * 100) : 0,
       chartData: [
-        { name: 'Day', value: dayTotal, fill: '#38bdf8' },
-        { name: 'Night', value: nightTotal, fill: '#334155' }
+        { name: 'Day', value: dayTotal, fill: '#009193' },
+        { name: 'Night', value: nightTotal, fill: '#016368' }
       ]
     };
   }, [dayNightData]);
@@ -5725,14 +5725,13 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                           {/* DAY */}
                           <div className="flex flex-col items-center gap-2">
                             <div className="flex items-center gap-1">
-                              {/* Inline SVG Sun */}
-                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+                              <Sun className="w-3.5 h-3.5" style={{ color: "#009193" }} aria-hidden />
                               <span className="text-xs font-bold text-gray-700">DAY</span>
                             </div>
                             <div className="relative w-16 h-16">
                               <svg width="64" height="64" className="-rotate-90">
                                 <circle cx="32" cy="32" r="28" stroke="#f1f5f9" strokeWidth="5" fill="none" />
-                                <circle cx="32" cy="32" r="28" stroke="#38bdf8" strokeWidth="5" fill="none" strokeDasharray="175.9" strokeDashoffset={175.9 - (dayNightSummary.dayPct / 100) * 175.9} strokeLinecap="round" className="transition-all duration-1000 ease-out" />
+                                <circle cx="32" cy="32" r="28" stroke="#009193" strokeWidth="5" fill="none" strokeDasharray="175.9" strokeDashoffset={175.9 - (dayNightSummary.dayPct / 100) * 175.9} strokeLinecap="round" className="transition-all duration-1000 ease-out" />
                               </svg>
                               <div className="absolute inset-0 flex items-center justify-center">
                                 <span className="text-sm font-black text-gray-800">{dayNightSummary.dayPct}%</span>
@@ -5743,14 +5742,13 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                           {/* NIGHT */}
                           <div className="flex flex-col items-center gap-2">
                             <div className="flex items-center gap-1">
-                              {/* Inline SVG Moon */}
-                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+                              <Moon className="w-3.5 h-3.5" style={{ color: "#016368" }} aria-hidden />
                               <span className="text-xs font-bold text-gray-700">NIGHT</span>
                             </div>
                             <div className="relative w-16 h-16">
                               <svg width="64" height="64" className="-rotate-90">
                                 <circle cx="32" cy="32" r="28" stroke="#f1f5f9" strokeWidth="5" fill="none" />
-                                <circle cx="32" cy="32" r="28" stroke="#334155" strokeWidth="5" fill="none" strokeDasharray="175.9" strokeDashoffset={175.9 - (dayNightSummary.nightPct / 100) * 175.9} strokeLinecap="round" className="transition-all duration-1000 ease-out" />
+                                <circle cx="32" cy="32" r="28" stroke="#016368" strokeWidth="5" fill="none" strokeDasharray="175.9" strokeDashoffset={175.9 - (dayNightSummary.nightPct / 100) * 175.9} strokeLinecap="round" className="transition-all duration-1000 ease-out" />
                               </svg>
                               <div className="absolute inset-0 flex items-center justify-center">
                                 <span className="text-sm font-black text-gray-800">{dayNightSummary.nightPct}%</span>
@@ -7595,8 +7593,8 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
             />
             <Legend wrapperStyle={{ fontSize: 12, fontWeight: 500, paddingTop: 10 }} formatter={(value) => value === 'dayKwh' ? 'Day (08:00 - 20:00)' : 'Night (20:00 - 08:00)'} />
             
-            <Bar dataKey="nightKwh" stackId="1" fill="#64748b" name="nightKwh" radius={[0, 0, 4, 4]} maxBarSize={80} />
-            <Bar dataKey="dayKwh" stackId="1" fill="#38bdf8" name="dayKwh" radius={[4, 4, 0, 0]} maxBarSize={80} />
+            <Bar dataKey="nightKwh" stackId="1" fill="#016368" name="nightKwh" radius={[0, 0, 4, 4]} maxBarSize={80} />
+            <Bar dataKey="dayKwh" stackId="1" fill="#009193" name="dayKwh" radius={[4, 4, 0, 0]} maxBarSize={80} />
           </BarChart>
         </ZoomableChart>
       </ChartFullscreenModal>
