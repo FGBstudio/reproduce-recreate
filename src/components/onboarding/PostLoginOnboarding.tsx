@@ -45,6 +45,9 @@ const RECORDS: { title: string; detail: string }[] = [
   { title: "Norway's first Platinum retail project", detail: "Platinum certification, retail — Oslo, Norway" },
 ];
 
+/* City strip: two copies make the loop seamless; four when the list is odd (see the strip). */
+const MARQUEE_COPIES = INTRO_LOCATIONS.length % 2 ? [0, 1, 2, 3] : [0, 1];
+
 /* News hardcoded per scelta del proprietario (03/09: niente DB). */
 const NEWS = [
   { img: "/landing/profile/laptop.webp", tag: "Platform", title: "FGB Monitoring System is live", line: "Energy and indoor air quality in real time, on every device.", date: "2 Sep 2026" },
@@ -656,23 +659,29 @@ const PostLoginOnboarding: React.FC<Props> = ({ onComplete }) => {
 
             {/* marquee città — anche selettore (le sedi sull'emisfero nascosto) */}
             <div className="fgbw-reveal fgbw-marquee" style={{ marginTop: 56 }} aria-label="Locations">
-              <div className={`fgbw-track ${marqueeStopped ? "stopped" : ""}`}>
-                {[0, 1].map(dup => (
+              {/* Colours alternate green / grey along the whole strip. The loop
+                  jumps back by half the track, so each half must hold an even
+                  number of names or the colours would flip at every lap: with
+                  an odd list the names are repeated four times instead of two
+                  (and the lap lasts twice as long, same speed). */}
+              <div className={`fgbw-track ${marqueeStopped ? "stopped" : ""}`} style={{ animationDuration: `${23 * MARQUEE_COPIES.length}s` }}>
+                {MARQUEE_COPIES.map(dup => (
                   <React.Fragment key={dup}>
-                    {INTRO_LOCATIONS.map(l => {
+                    {INTRO_LOCATIONS.map((l, i) => {
                       const on = l.slug === selLoc;
+                      const green = (dup * INTRO_LOCATIONS.length + i) % 2 === 0;
                       return (
                         <button
                           key={`${dup}-${l.slug}`}
                           type="button"
                           aria-pressed={on}
-                          aria-hidden={dup === 1}
-                          tabIndex={dup === 1 ? -1 : 0}
+                          aria-hidden={dup > 0}
+                          tabIndex={dup > 0 ? -1 : 0}
                           onClick={() => pickLocation(l.slug)}
                           className="uppercase font-semibold whitespace-nowrap"
                           style={{
                             fontSize: l.hub ? 25 : 19, letterSpacing: "0.2em", background: "none", border: 0, padding: 0,
-                            color: on ? TEAL : l.hub ? TEAL_DARK : "#b3bab8", cursor: "pointer",
+                            color: on ? TEAL : green ? TEAL_DARK : "#b3bab8", cursor: "pointer",
                             transition: "color .3s ease",
                           }}
                         >
