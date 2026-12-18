@@ -15,7 +15,7 @@ import { MOSAIC_STATS, TIMELINE, bumpIntroViews, readIntroMode, writeIntroMode, 
  * Pagina intro tra login e dashboard (SPEC-intro-page, 03/09).
  * Ordine fisso: hero → striscia «FGB × cliente» (dati reali dal perimetro
  * RLS) → Who we are (mosaico duotone + globo interattivo + citta' +
- * timeline) → 11 world records → platform con espandibile → news → CTA.
+ * timeline) → world records (RECORDS.length) → platform con espandibile → news → CTA.
  * Chrome persistente: barra di avanzamento, logo, pill "Go to the dashboard".
  * Modalita' full/short/skip su localStorage (scelta owner: niente DB);
  * dopo 3 aperture full passa da sola a short. Tutte le animazioni
@@ -42,6 +42,7 @@ const RECORDS: { title: string; detail: string }[] = [
   { title: "World's first railway station", detail: "LEED v4 BD+C: Transit Stations — Frosinone, Italy" },
   { title: "Europe's first & world's second government", detail: "WELL Health & Safety Rating — Ferrovie dello Stato Italiane" },
   { title: "First Italian in food & beverage", detail: "WELL Health & Safety Rating — Lavazza Group, Italy" },
+  { title: "Norway's first Platinum retail project", detail: "Platinum certification, retail — Oslo, Norway" },
 ];
 
 /* News hardcoded per scelta del proprietario (03/09: niente DB). */
@@ -527,7 +528,7 @@ const PostLoginOnboarding: React.FC<Props> = ({ onComplete }) => {
                   <Eyebrow light>Your record</Eyebrow>
                   <div>
                     <div className="font-semibold" style={{ fontSize: 24, lineHeight: 1.25, margin: "18px 0 8px" }}>{clientRecord}</div>
-                    <div style={{ fontSize: 13, color: "#ffffffa6" }}>One of FGB's 11 world records — yours.</div>
+                    <div style={{ fontSize: 13, color: "#ffffffa6" }}>One of FGB's {RECORDS.length} world records — yours.</div>
                   </div>
                   <span className="fgbw-tag" style={{ background: "rgba(255,255,255,.14)", color: "#fff" }}>World record</span>
                 </div>
@@ -553,7 +554,7 @@ const PostLoginOnboarding: React.FC<Props> = ({ onComplete }) => {
             <div className="flex flex-wrap gap-3" style={{ marginTop: 18 }}>
               {[
                 { key: "about", b: "Who we are", s: "60+ countries, 6.000 projects" },
-                { key: "records", b: "11 world records", s: "firsts and largests" },
+                { key: "records", b: `${RECORDS.length} world records`, s: "firsts and largests" },
                 { key: "platform", b: "The platform", s: "hardware and reports" },
               ].map(x => (
                 <button key={x.key} type="button" aria-pressed={peeks.has(x.key)} onClick={() => togglePeek(x.key)}
@@ -697,7 +698,7 @@ const PostLoginOnboarding: React.FC<Props> = ({ onComplete }) => {
           <div className="max-w-[1560px] mx-auto fgbw-reveal">
             <Eyebrow>Setting global standards</Eyebrow>
             <div className="flex flex-wrap items-end gap-x-8 gap-y-4" style={{ marginTop: 26 }}>
-              <div className="font-semibold" style={{ fontSize: "clamp(72px,10vw,140px)", color: TEAL, lineHeight: 0.9 }}>11</div>
+              <div className="font-semibold" style={{ fontSize: "clamp(72px,10vw,140px)", color: TEAL, lineHeight: 0.9 }}>{RECORDS.length}</div>
               <div style={{ paddingBottom: 10 }}>
                 <div className="font-semibold" style={{ fontSize: "clamp(22px,2.6vw,34px)", color: INK }}>world records</div>
                 <p style={{ fontSize: 15, color: SUB, marginTop: 4, maxWidth: 460 }}>

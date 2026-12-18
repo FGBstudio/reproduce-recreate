@@ -15,7 +15,7 @@ import { MARKERS, CERT_LOGOS } from "./LandingScroll";
  *    pill "Sign in": il logo sta SOLO nell'header (via l'animazione wrap);
  *  - hero in una schermata: titolo, globo 3D esistente (INVARIATO),
  *    3 numeri, Sign in, hint;
- *  - certificazioni in swipe orizzontale con dots + riga 11 world records;
+ *  - certificazioni in swipe orizzontale con dots + riga 12 world records;
  *    GLANCE/BREATH e riga citta' MANTENUTE (scelta owner 08/09);
  *  - monitoring in swipe orizzontale (3 card 80% con snap e dots, foto in
  *    cerchio DENTRO la card) al posto delle tre schermate impilate;
@@ -339,7 +339,7 @@ const LandingScrollMobile: React.FC<Props> = ({ onSignIn, onCreate }) => {
         </div>
       </section>
 
-      {/* ══ CERTIFICAZIONI: swipe con dots + 11 world records + GLANCE/BREATH + citta' ══ */}
+      {/* ══ CERTIFICAZIONI: swipe con dots + 12 world records + GLANCE/BREATH + citta' ══ */}
       <section ref={certsSec} data-cta-theme="light" className="py-14" style={{ background: "#f3f4f2" }}>
         <div className="fgm-reveal px-6">
           <p className="text-[10px] font-semibold uppercase" style={{ letterSpacing: "0.28em", color: "#016368" }}>Certifications</p>
@@ -364,9 +364,9 @@ const LandingScrollMobile: React.FC<Props> = ({ onSignIn, onCreate }) => {
         </div>
         <Dots count={CERT_LOGOS.length} idx={certDots.idx} light />
 
-        {/* riga 11 world records (mockup §2) */}
+        {/* riga 12 world records (mockup §2) */}
         <div className="fgm-reveal flex items-center" style={{ gap: 16, padding: "26px 22px 0" }}>
-          <b className="font-semibold" style={{ fontSize: 60, color: "#009193", letterSpacing: "-0.04em", lineHeight: 0.9 }}>11</b>
+          <b className="font-semibold" style={{ fontSize: 60, color: "#009193", letterSpacing: "-0.04em", lineHeight: 0.9 }}>12</b>
           <div style={{ fontSize: 13, lineHeight: 1.35, color: "#7c8285" }}>
             <strong className="block font-semibold" style={{ fontSize: 16, color: "#3f4649" }}>world records</strong>
             Firsts and largests that redefined what certified buildings can be.
