@@ -2033,33 +2033,43 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
     const data = energyTimeseriesResp?.data;
     if (!data || !Array.isArray(data)) return undefined;
 
-    let totalGeneral = 0; let totalHVAC = 0; let totalLighting = 0; let totalPlugs = 0;
-    let countGen = 0; let countHVAC = 0; let countLighting = 0; let countPlugs = 0;
+    // Average power of each meter over the period, then summed by category.
+    // (It used to average all the rows of a category together: two general
+    // meters at 10 kW each gave 10 kW instead of 20.)
+    const perDevice = new Map<string, { bucket: 'general' | 'hvac' | 'lighting' | 'plugs'; sum: number; n: number }>();
 
     data.forEach(d => {
       // For power (kW), use value_avg
       if (d.metric !== 'energy.power_kw' && d.metric !== 'energy.active_power' && d.metric !== 'power') return;
-      
+
       const info = deviceMap.get(d.device_id);
       if (!info) return;
 
       const val = Number(d.value_avg ?? d.value ?? 0);
       if (!Number.isFinite(val) || val <= 0) return;
 
-      switch (info.category) {
-        case 'general': totalGeneral += val; countGen++; break;
-        case 'hvac': totalHVAC += val; countHVAC++; break;
-        case 'lighting': totalLighting += val; countLighting++; break;
-        case 'plugs': totalPlugs += val; countPlugs++; break;
-      }
+      const bucket = energyBucket(info.category, info.label);
+      if (bucket === 'component' || bucket === 'unknown') return;
+
+      const acc = perDevice.get(d.device_id) || { bucket, sum: 0, n: 0 };
+      acc.sum += val; acc.n++;
+      perDevice.set(d.device_id, acc);
     });
 
+    const totals = { general: 0, hvac: 0, lighting: 0, plugs: 0 };
+    const has = { general: false, hvac: false, lighting: false, plugs: false };
+    perDevice.forEach(({ bucket, sum, n }) => { totals[bucket] += sum / n; has[bucket] = true; });
+    const subTotal = totals.hvac + totals.lighting + totals.plugs;
+
     return {
-      totalGeneral: countGen > 0 ? totalGeneral / countGen : undefined,
-      hvac: countHVAC > 0 ? totalHVAC / countHVAC : undefined,
-      lighting: countLighting > 0 ? totalLighting / countLighting : undefined,
-      plugs: countPlugs > 0 ? totalPlugs / countPlugs : undefined,
-      isRealData: countGen > 0 || countHVAC > 0 || countLighting > 0 || countPlugs > 0,
+      totalGeneral: has.general ? totals.general : (subTotal > 0 ? subTotal : undefined),
+      hvac: has.hvac ? totals.hvac : undefined,
+      lighting: has.lighting ? totals.lighting : undefined,
+      plugs: has.plugs ? totals.plugs : undefined,
+      // Rule in lib/energyCategories.ts. This path had no "Other" at all, so
+      // the ring lost it on every range except "today".
+      other: has.general && subTotal > 0 ? otherRemainder(totals.general, totals.hvac, totals.lighting, totals.plugs) : undefined,
+      isRealData: has.general || has.hvac || has.lighting || has.plugs,
     };
   }, [energyTimeseriesResp, deviceMap, isSimulationMode, hasOnlyGeneralMeters, energyConsumptionData]);
 
