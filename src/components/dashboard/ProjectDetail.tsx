@@ -1865,6 +1865,22 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
       }
     });
 
+    // "Other" is what the general meter measures beyond the sub-metered
+    // categories. It used to be only the sum of sub-meters with another
+    // category, so a site with a general meter and an HVAC meter showed
+    // General 16.1, HVAC 3.3 and Other 0: the 12.8 kW in between had no name
+    // (the breakdown ring already computed it as the remainder).
+    // Sub-meters of other categories are inside the general total, so they
+    // stay in "Other". With no general reading for a bucket, the sum of those
+    // sub-meters is kept as it was.
+    if (energyViewMode === 'category' && !(isSimulationMode && hasOnlyGeneralMeters)) {
+      groupedMap.forEach((entry) => {
+        if (entry.General > 0) {
+          entry.Other = Math.max(0, entry.General - entry.HVAC - entry.Lighting);
+        }
+      });
+    }
+
     // Apply virtual splits if simulation mode is active and site has only general meters in category view
     if (isSimulationMode && hasOnlyGeneralMeters && energyViewMode === 'category') {
       const siteTz = resolveTimezone(siteTimezone);
