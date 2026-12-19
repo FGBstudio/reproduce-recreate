@@ -4716,7 +4716,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                             {/* TITOLO RINOMINATO */}
                             <h3 className="text-base md:text-lg font-bold text-gray-800">{t('pd.energy_over_time')}</h3>
                             <p className="text-[11px] md:text-xs text-muted-foreground flex items-center gap-1.5 flex-wrap">
-                              <span>{timeRange.bucket === '1d' ? t('pd.daily_energy_kwh') : t('pd.avg_power_kw')}</span>
+                              <span>{t('pd.avg_power_kw')}</span>
                               {isSimulationMode && hasOnlyGeneralMeters && (
                                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-gradient-to-r from-teal-500/10 to-purple-500/10 border border-teal-500/20 text-[9px] font-semibold text-teal-700 dark:text-teal-300">
                                   <Sparkles className="w-2.5 h-2.5 shrink-0" aria-hidden />
