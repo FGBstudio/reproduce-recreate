@@ -2126,6 +2126,52 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
     [energyTimeseriesResp, timePeriod, timeRange.bucket, siteTimezone]
   );
 
+  // Day/night needs the hour of each reading. On long ranges (Year, custom
+  // ranges over 30 days) the main series comes as one total per day stamped
+  // at midnight, so every kWh fell into "night": 0% day / 100% night. For
+  // those ranges the split is read from the hourly table of the general meter.
+  const dayNightNeedsHourly = timeRange.bucket === '1d';
+  const dayNightGeneralIds = useMemo(
+    () => siteDevices.filter((d) => (d.category || '').toLowerCase() === 'general').map((d) => d.id),
+    [siteDevices],
+  );
+  const { data: dayNightHourlyResp } = useEnergyTimeseries(
+    {
+      device_ids: dayNightGeneralIds.length > 0 ? dayNightGeneralIds : undefined,
+      site_id: project?.siteId,
+      metrics: ['energy.active_energy'],
+      start: timeRange.start.toISOString(),
+      end: timeRange.end.toISOString(),
+      force_table: 'hourly',
+    },
+    { enabled: isSupabaseConfigured && dayNightNeedsHourly && dayNightGeneralIds.length > 0 && activeDashboard === 'energy' },
+  );
+  // Share of each local day's consumption that falls in 08:00–20:00, plus the
+  // share over the whole range (used for days that have no hourly rows).
+  const dayShare = useMemo(() => {
+    const rows = dayNightNeedsHourly ? dayNightHourlyResp?.data : null;
+    if (!rows || !Array.isArray(rows) || rows.length === 0) return null;
+    const siteTz = resolveTimezone(siteTimezone);
+    const byDay = new Map<string, { day: number; all: number }>();
+    let day = 0; let all = 0;
+    rows.forEach((d: any) => {
+      if (d.metric !== 'energy.active_energy') return;
+      const kwh = Number(d.value_sum ?? 0);
+      if (!(kwh > 0)) return;
+      const dateObj = parseTimestamp(d.ts_bucket || d.ts);
+      if (!dateObj) return;
+      const p = getPartsInTz(dateObj, siteTz);
+      const key = `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
+      const e = byDay.get(key) || { day: 0, all: 0 };
+      const isDay = p.hour >= 8 && p.hour < 20;
+      if (isDay) { e.day += kwh; day += kwh; }
+      e.all += kwh; all += kwh;
+      byDay.set(key, e);
+    });
+    if (!(all > 0)) return null;
+    return { byDay, overall: day / all };
+  }, [dayNightNeedsHourly, dayNightHourlyResp, siteTimezone]);
+
 // 1. SAFE DATA CALCULATION: Daily breakdown for the Fullscreen Bar Chart
   const dayNightData = useMemo(() => {
     const rawData = energyTimeseriesResp?.data;
@@ -2154,7 +2200,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
     const DAY_START = 8; 
     const DAY_END = 20;
 
-    const map = new Map<string, { label: string, dayKwh: number, nightKwh: number, ts: number }>();
+    const map = new Map<string, { label: string, dayKwh: number, nightKwh: number, unsplitKwh?: number, ts: number }>();
 
     rawData.forEach(d => {
       // 1. Use EXACTLY the true database energy metric
@@ -2183,31 +2229,55 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
       if (!map.has(label)) {
           map.set(label, { label, dayKwh: 0, nightKwh: 0, ts: tsKey });
       }
-      
+
       const entry = map.get(label)!;
+      if (dayNightNeedsHourly) {
+        // One total per day: split it with that day's hourly share. With no
+        // hourly data at all the split is unknown, never "all night".
+        if (!dayShare) { entry.unsplitKwh = (entry.unsplitKwh || 0) + kwh; return; }
+        const dayKey = dateObj.toISOString().slice(0, 10);
+        const hd = dayShare.byDay.get(dayKey);
+        const share = hd && hd.all > 0 ? hd.day / hd.all : dayShare.overall;
+        entry.dayKwh += kwh * share;
+        entry.nightKwh += kwh * (1 - share);
+        return;
+      }
       if (isDay) entry.dayKwh += kwh;
       else entry.nightKwh += kwh;
     });
 
     return Array.from(map.values()).sort((a, b) => a.ts - b.ts);
-  }, [energyTimeseriesResp, siteTimezone, timeRange.bucket, timePeriod, deviceMap]);
+  }, [energyTimeseriesResp, siteTimezone, timeRange.bucket, timePeriod, deviceMap, dayNightNeedsHourly, dayShare]);
 
   // 2. RING WIDGET SUMMARY: Calculates the totals for the circular dial
   const dayNightSummary = useMemo(() => {
     let dayTotal = 0;
     let nightTotal = 0;
     
+    let unsplit = 0;
     dayNightData.forEach(d => {
       dayTotal += d.dayKwh;
       nightTotal += d.nightKwh;
+      unsplit += (d as { unsplitKwh?: number }).unsplitKwh || 0;
     });
-    
-    const total = dayTotal + nightTotal;
-    
+
+    const split = dayTotal + nightTotal;
+    const total = split + unsplit;
+    // The split is known only when some consumption could be placed in a
+    // time band; otherwise the percentages are shown as a dash.
+    const splitKnown = split > 0;
+    if (!splitKnown) {
+      return {
+        total, splitKnown, dayPct: 0, nightPct: 0,
+        chartData: [{ name: 'Total', value: total, fill: '#cbd5e1' }],
+      };
+    }
+
     return {
-      total,
-      dayPct: total > 0 ? Math.round((dayTotal / total) * 100) : 0,
-      nightPct: total > 0 ? Math.round((nightTotal / total) * 100) : 0,
+      total: split,
+      splitKnown,
+      dayPct: Math.round((dayTotal / split) * 100),
+      nightPct: Math.round((nightTotal / split) * 100),
       chartData: [
         { name: 'Day', value: dayTotal, fill: '#009193' },
         { name: 'Night', value: nightTotal, fill: '#016368' }
@@ -5861,7 +5931,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                                 <circle cx="32" cy="32" r="28" stroke="#009193" strokeWidth="5" fill="none" strokeDasharray="175.9" strokeDashoffset={175.9 - (dayNightSummary.dayPct / 100) * 175.9} strokeLinecap="round" className="transition-all duration-1000 ease-out" />
                               </svg>
                               <div className="absolute inset-0 flex items-center justify-center">
-                                <span className="text-sm font-black text-gray-800">{dayNightSummary.dayPct}%</span>
+                                <span className="text-sm font-black text-gray-800">{dayNightSummary.splitKnown ? `${dayNightSummary.dayPct}%` : '—'}</span>
                               </div>
                             </div>
                           </div>
@@ -5878,7 +5948,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                                 <circle cx="32" cy="32" r="28" stroke="#016368" strokeWidth="5" fill="none" strokeDasharray="175.9" strokeDashoffset={175.9 - (dayNightSummary.nightPct / 100) * 175.9} strokeLinecap="round" className="transition-all duration-1000 ease-out" />
                               </svg>
                               <div className="absolute inset-0 flex items-center justify-center">
-                                <span className="text-sm font-black text-gray-800">{dayNightSummary.nightPct}%</span>
+                                <span className="text-sm font-black text-gray-800">{dayNightSummary.splitKnown ? `${dayNightSummary.nightPct}%` : '—'}</span>
                               </div>
                             </div>
                           </div>
@@ -8076,11 +8146,11 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
           <div className="flex gap-12 mt-12">
             <div className="flex flex-col items-center">
               <div className="text-lg font-bold text-gray-800">Daytime</div>
-              <div className="text-3xl font-black text-sky-500">{dayNightSummary.dayPct}%</div>
+              <div className="text-3xl font-black" style={{ color: '#009193' }}>{dayNightSummary.splitKnown ? `${dayNightSummary.dayPct}%` : '—'}</div>
             </div>
             <div className="flex flex-col items-center">
               <div className="text-lg font-bold text-gray-800">Nighttime</div>
-              <div className="text-3xl font-black text-slate-700">{dayNightSummary.nightPct}%</div>
+              <div className="text-3xl font-black" style={{ color: '#016368' }}>{dayNightSummary.splitKnown ? `${dayNightSummary.nightPct}%` : '—'}</div>
             </div>
           </div>
         </div>
