@@ -2369,8 +2369,8 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
         if (!info) return;
 
         // 2. EXCLUDE COMPONENTS
-        const category = (info.category || '').toLowerCase();
-        if (category.includes('component')) return; 
+        const category = energyBucket(info.category, info.label);
+        if (category === 'component') return;
 
         // 3. PURE KWH READ
         const kwh = Number(d.value_sum ?? 0);
@@ -2390,8 +2390,12 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
     const segments = [];
 
     if (energyViewMode === 'category') {
-        const subTotal = totalHVAC + totalLighting + totalPlugs + totalOtherDefined;
-        
+        // Rule in lib/energyCategories.ts: Other = General − HVAC − Lighting − Plugs.
+        // Sub-meters of any other category are part of the general total and
+        // stay inside "Other" (they used to be a separate "Other Devices"
+        // slice here and nowhere else).
+        const subTotal = totalHVAC + totalLighting + totalPlugs;
+
         if (subTotal === 0 && totalGeneral > 0) {
             segments.push({ name: 'General', value: totalGeneral, color: ENERGY_CATEGORY_COLORS.General }); 
         } 
@@ -2399,9 +2403,10 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
             if (totalHVAC > 0) segments.push({ name: 'HVAC', value: totalHVAC, color: ENERGY_CATEGORY_COLORS.HVAC }); 
             if (totalLighting > 0) segments.push({ name: 'Lighting', value: totalLighting, color: ENERGY_CATEGORY_COLORS.Lighting }); 
             if (totalPlugs > 0) segments.push({ name: 'Plugs & Loads', value: totalPlugs, color: ENERGY_CATEGORY_COLORS.Plugs }); 
-            if (totalOtherDefined > 0) segments.push({ name: 'Other Devices', value: totalOtherDefined, color: ENERGY_CATEGORY_COLORS.OtherDevices }); 
 
-            const remainder = Math.max(0, totalGeneral - subTotal);
+            const remainder = totalGeneral > 0
+              ? otherRemainder(totalGeneral, totalHVAC, totalLighting, totalPlugs)
+              : totalOtherDefined;
             if (remainder > 1) {
                  segments.push({ name: 'Other', value: remainder, color: ENERGY_CATEGORY_COLORS.Other }); 
             }
