@@ -5331,6 +5331,12 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                         <div>
                           <h3 className="text-base md:text-lg font-bold text-gray-800">Actual vs Average</h3>
                           <p className="text-xs text-muted-foreground flex items-center gap-1">Energy Density (kWh/m²)<span title={areaBasisNote} className="inline-flex cursor-help"><Info className="w-3 h-3 text-muted-foreground/60 shrink-0" /></span></p>
+                          {/* Who the site is compared with: a count and the use type, never names (peers can belong to other brands). */}
+                          {actualVsAverageData.hasPeer && actualVsAverageData.peerCount > 0 && (
+                            <p className="text-[11px] font-medium mt-0.5" style={{ color: '#016368' }}>
+                              {t('pd.ava_compared_with')} {actualVsAverageData.peerCount} {t('pd.ava_sites_same_type')} ({siteTypology})
+                            </p>
+                          )}
                         </div>
                         
                         <div className="flex items-center gap-3">
