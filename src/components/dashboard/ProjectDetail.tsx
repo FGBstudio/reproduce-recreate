@@ -2,7 +2,7 @@ import { useState, useMemo, useRef, ReactNode, useCallback, TouchEvent, useEffec
 import { hapticLight } from "@/lib/native";
 import { ENERGY_CATEGORY_COLORS } from "@/lib/energyCategoryColors";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Wind, Thermometer, Droplet, Droplets, Award, Lightbulb, Cloud, Image, FileJson, FileSpreadsheet, Maximize2, X, Building2, Tag, FileText, Loader2, LayoutDashboard, Activity, Gauge, Sparkles, Settings, Zap, Receipt, Info, AlertTriangle, Sun, Moon } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Wind, Thermometer, Droplet, Droplets, Award, Lightbulb, Cloud, Image, FileJson, FileSpreadsheet, Maximize2, X, Building2, Tag, FileText, Loader2, LayoutDashboard, Activity, Gauge, Sparkles, Settings, Zap, Receipt, Info, AlertTriangle, Sun, Moon, Ruler } from "lucide-react";
 // MODIFICA 1: Import aggiornati per supportare dati reali
 import { Project, getHoldingById } from "@/lib/data"; // Rimossa getBrandById statica
 import { useAllBrands } from "@/hooks/useRealTimeData"; // Aggiunto hook dati reali
@@ -2982,10 +2982,18 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
         hasPeer: true,
         peerCount: 0,
         hasBenchmark: true,
+        missingArea: false,
       };
     }
 
-    if (rawData.length === 0) return { data: [], summary: null, hasPeer: false, peerCount: 0, hasBenchmark: false };
+    if (rawData.length === 0) return { data: [], summary: null, hasPeer: false, peerCount: 0, hasBenchmark: false, missingArea: false };
+
+    // A real site with no area has no kWh/m2: dividing by 0 gave Infinity on
+    // every point and Recharts drew an empty, unexplained chart. Say what is
+    // missing instead (the comparable stores are usually already there).
+    if (!(area > 0)) {
+      return { data: [], summary: null, hasPeer: false, peerCount: peerDensity?.peerCount ?? 0, hasBenchmark: false, missingArea: true };
+    }
 
     // 1. Raggruppa i dati in base al bucket temporale corrente
     // (Anno -> Mesi, Mese -> Giorni, Giorno -> Ore)
@@ -3084,7 +3092,8 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
         summary,
         hasPeer: paired.length > 0,
         peerCount: peerDensity?.peerCount ?? 0,
-        hasBenchmark: euiTargetAnnual != null
+        hasBenchmark: euiTargetAnnual != null,
+        missingArea: false
     };
   }, [energyTimeseriesResp, project, timePeriod, deviceMap, siteTimezone, peerDensity, euiTargetAnnual]);
 
@@ -5345,6 +5354,20 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                       </div>
 
                       <div className="flex-1 min-h-[300px]">
+                        {actualVsAverageData.missingArea ? (
+                          <div className="h-full min-h-[300px] flex flex-col items-center justify-center text-center px-6 gap-2">
+                            <span className="w-10 h-10 rounded-full flex items-center justify-center" style={{ backgroundColor: 'rgba(0,145,147,0.10)' }}>
+                              <Ruler className="w-5 h-5" style={{ color: '#009193' }} aria-hidden />
+                            </span>
+                            <p className="text-sm font-semibold text-gray-800">{t('pd.site_area_not_set')}</p>
+                            <p className="text-xs text-muted-foreground max-w-sm leading-relaxed">{t('pd.ava_no_area_body')}</p>
+                            {actualVsAverageData.peerCount > 0 && (
+                              <p className="text-xs font-medium" style={{ color: '#016368' }}>
+                                {actualVsAverageData.peerCount} {t('pd.ava_peers_ready')}
+                              </p>
+                            )}
+                          </div>
+                        ) : (
                         <ZoomableChart width="100%" height="100%">
                           <ComposedChart data={actualVsAverageData.data} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f0f0f0" />
@@ -5454,6 +5477,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                             />
                           </ComposedChart>
                         </ZoomableChart>
+                        )}
                       </div>
                     </div>
 
