@@ -5556,19 +5556,35 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                             legend was squeezed to one word per line. */}
                         <div className="flex flex-wrap items-center justify-center gap-4 flex-1 min-h-[200px]">
                            {/* Legenda Scrollabile */}
-                           <div className="space-y-1.5 flex-1 min-w-[150px] max-h-[180px] overflow-y-auto pr-2 custom-scrollbar">
+                           <div className="space-y-2.5 flex-1 min-w-[170px] max-h-[180px] overflow-y-auto pr-2 custom-scrollbar">
                               {powerDistributionData.length === 0 ? (
                                 <div className="text-sm text-muted-foreground italic">No real-time data</div>
                               ) : (
-                                powerDistributionData.map((item, idx) => (
-                                  <div key={idx} className="flex items-center gap-2">
-                                    <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: item.color }} />
-                                    <span className="text-xs text-gray-600 truncate max-w-[160px]" title={item.name}>{item.name}</span>
-                                    <span className="text-xs font-semibold text-gray-800 ml-auto tabular-nums">
-                                      {item.value.toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} kW
-                                    </span>
-                                  </div>
-                                ))
+                                powerDistributionData.map((item, idx) => {
+                                  // Same rows as "Energy consumption breakdown":
+                                  // share of the slices drawn, value, thin bar.
+                                  const slicesTotal = powerDistributionData.reduce((s, d) => s + (d.value || 0), 0);
+                                  const share = slicesTotal > 0 ? (item.value / slicesTotal) * 100 : 0;
+                                  return (
+                                    <div key={idx}>
+                                      <div className="flex items-baseline gap-2">
+                                        <span className="flex items-center gap-2 min-w-0 flex-1">
+                                          <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: item.color }} />
+                                          <span className="text-xs text-gray-600 truncate" title={item.name}>{item.name}</span>
+                                        </span>
+                                        <span className="text-sm md:text-base font-semibold text-gray-800 tabular-nums whitespace-nowrap">
+                                          {share.toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%
+                                        </span>
+                                        <span className="text-[11px] text-muted-foreground tabular-nums whitespace-nowrap text-right min-w-[52px]">
+                                          {item.value.toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} kW
+                                        </span>
+                                      </div>
+                                      <div className="mt-1 h-1.5 rounded-full bg-gray-100 overflow-hidden">
+                                        <div className="h-full rounded-full" style={{ width: `${share}%`, backgroundColor: item.color }} />
+                                      </div>
+                                    </div>
+                                  );
+                                })
                               )}
                            </div>
 
