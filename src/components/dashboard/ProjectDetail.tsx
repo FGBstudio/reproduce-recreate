@@ -3284,7 +3284,13 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
     const grouped = new Map<string, any>();
     const foundKeys = new Set<string>(); // Tracciamo le chiavi trovate (hvac, lighting, device_X...)
 
+    // Energy rows only. With no metric filter the kW rows, the CO2 rows and the
+    // temperatures were stacked together with the kWh, under a kWh label.
+    // (Kept as it was only for a site that has no energy rows at all.)
+    const hasEnergyRows = rawData.some(d => d.metric === 'energy.active_energy');
+
     rawData.forEach(d => {
+        if (hasEnergyRows && d.metric !== 'energy.active_energy') return;
         const val = Number(d.value_sum ?? d.value ?? 0);
         if (val <= 0) return;
 
@@ -3327,18 +3333,22 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
            let stackKey = 'Other';
         
         if (energyViewMode === 'category') {
-            const isComponent = (info?.category || '').toLowerCase().includes('component') || 
-                                (info?.label || '').toLowerCase().includes('component');
-            
-            // Skip components completely in Category view
-            if (isComponent) {
-                return; 
-            }
+            // A device we know nothing about cannot be given a category.
+            if (!info) return;
+            const bucket = energyBucket(info.category, info.label);
 
-            // Normalizza le categorie per lo stack
-            if (info?.category === 'hvac') stackKey = 'HVAC';
-            else if (info?.category === 'lighting') stackKey = 'Lighting';
-            else if (info?.category === 'plugs') stackKey = 'Plugs';
+            // Skip components completely in Category view
+            if (bucket === 'component') return;
+
+            if (bucket === 'hvac') stackKey = 'HVAC';
+            else if (bucket === 'lighting') stackKey = 'Lighting';
+            else if (bucket === 'plugs') stackKey = 'Plugs';
+            else {
+              // Any other sub-meter is part of the general total: it is not a
+              // bar of its own, it ends up in "Other" (computed below).
+              entry._unknown = (entry._unknown || 0) + val;
+              return;
+            }
         } else {
             // Vista Device: usa il nome del device
             stackKey = info?.label || d.device_id;
@@ -3356,8 +3366,23 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
         .map(entry => {
             // Calcola somma stack (escluso _general)
             const stackSum = Object.keys(entry)
-                .filter(k => k !== 'label' && k !== 'timestamp' && k !== '_general')
+                .filter(k => k !== 'label' && k !== 'timestamp' && k !== '_general' && k !== '_unknown')
                 .reduce((sum, k) => sum + (entry[k] || 0), 0);
+
+            // "Other" (rule in lib/energyCategories.ts): what the general meter
+            // measures beyond HVAC, Lighting and Plugs. It used to be only the
+            // sum of the leftover sub-meters, so the bars stopped at the
+            // sub-meters and the rest of the building was not drawn at all.
+            if (energyViewMode === 'category') {
+                const other = entry._general > 0
+                    ? Math.max(0, entry._general - stackSum)
+                    : (entry._unknown || 0);
+                if (stackSum > 0 || (entry._general <= 0 && other > 0)) {
+                    const { _general, _unknown, timestamp, ...rest } = entry;
+                    if (other > 0) { rest.Other = other; foundKeys.add('Other'); }
+                    return rest;
+                }
+            }
 
             // LOGICA DI VISUALIZZAZIONE:
             // Se ho stack (stackSum > 0), mostro quello e ignoro il generale (per evitare duplicati visivi).
