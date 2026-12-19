@@ -436,10 +436,20 @@ const PostLoginOnboarding: React.FC<Props> = ({ onComplete }) => {
                     <div className="font-semibold" style={{ fontSize: 84, letterSpacing: "-0.04em", lineHeight: 1, color: TEAL, margin: "18px 0 8px" }}>
                       <Count n={strip.portfolio.sites} />
                     </div>
-                    <div className="font-semibold" style={{ fontSize: 16 }}>sites covered by FGB</div>
+                    <div className="font-semibold" style={{ fontSize: 16 }}>sites followed by FGB</div>
+                    {/* What the total is made of: a site can be in more than one
+                        group, so the three figures are not meant to add up. */}
                     <div style={{ fontSize: 13, color: SUB, marginTop: 4 }}>
-                      {strip.portfolio.energy} energy · {strip.portfolio.air} air · {strip.portfolio.pipeline} in pipeline
+                      {strip.portfolio.certified} certified · {strip.portfolio.energy} energy monitoring · {strip.portfolio.air} air monitoring
                     </div>
+                    {strip.portfolio.pipeline > 0 && (
+                      <div style={{ fontSize: 13, color: SUB, marginTop: 2 }}>
+                        {[
+                          strip.portfolio.pipelineEnergy > 0 ? `${strip.portfolio.pipelineEnergy} energy` : null,
+                          strip.portfolio.pipelineAir > 0 ? `${strip.portfolio.pipelineAir} air` : null,
+                        ].filter(Boolean).join(" · ")} installations planned
+                      </div>
+                    )}
                   </div>
                   <span className="fgbw-tag">Live</span>
                 </div>
@@ -452,13 +462,13 @@ const PostLoginOnboarding: React.FC<Props> = ({ onComplete }) => {
                     <div className="font-semibold" style={{ fontSize: 84, letterSpacing: "-0.04em", lineHeight: 1, color: TEAL_DARK, margin: "18px 0 8px" }}>
                       <Count n={strip.certs.achieved > 0 ? strip.certs.achieved : strip.certs.inProgress} />
                       <small style={{ fontSize: 24, fontWeight: 400, marginLeft: 6, color: SUB }}>
-                        {strip.certs.achieved > 0 ? "active" : "in progress"}
+                        {strip.certs.achieved > 0 ? "certified" : "in progress"}
                       </small>
                     </div>
                     {strip.certs.achieved > 0 ? (
                       <>
                         <div className="font-semibold" style={{ fontSize: 16 }}>
-                          {strip.certs.gold} Gold · {strip.certs.platinum} Platinum
+                          {strip.certs.breakdown.map(b => `${b.n} ${b.label}`).join(" · ")}
                         </div>
                         <div style={{ fontSize: 13, color: SUB, marginTop: 4 }}>
                           {strip.certs.inProgress} in progress · {strip.certs.potential} potential

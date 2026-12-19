@@ -11,6 +11,8 @@ import { fetchAllPaged } from '@/lib/api';
 
 const SIX_MONTHS_MS = 183 * 24 * 3600 * 1000;
 const NOT_BUILDING = new Set(['Energy', 'Air']);
+/** Schemes that award a level; an achieved one with no level on file is "TBD". */
+const RATED_SCHEMES = new Set(['LEED', 'WELL', 'BREEAM']);
 const ENERGY_CATEGORIES = new Set(['general', 'hvac', 'lighting', 'plugs']);
 
 /** Reads every row. PostgREST caps a response at 1000 rows whatever .limit()
@@ -27,9 +29,24 @@ export interface IntroStripData {
    *  energy / air = sites with INSTALLED devices of that domain (online or
    *  not is shown inside the site); pipeline = sites where monitoring is
    *  planned (site label or certification project) but not installed yet. */
-  portfolio: { sites: number; energy: number; air: number; pipeline: number } | null;
+  portfolio: {
+    /** Sites FGB follows: every site in the perimeter except the canceled ones. */
+    sites: number;
+    /** Sites with at least one achieved building certification. */
+    certified: number;
+    energy: number; air: number; pipeline: number;
+    /** Sites waiting for energy meters / for air monitors (a site can be in both). */
+    pipelineEnergy: number; pipelineAir: number;
+  } | null;
   /** null → card nascosta (0 achieved E 0 in progress) */
-  certs: { achieved: number; platinum: number; gold: number; inProgress: number; potential: number } | null;
+  certs: {
+    achieved: number; platinum: number; gold: number; inProgress: number; potential: number;
+    /** Every achieved certification, grouped so that the groups add up to
+     *  `achieved`: by level (Gold, Platinum, …), "TBD" for a rated scheme whose
+     *  level is not on file yet, and by scheme name for schemes with no level
+     *  (LIFE). Most frequent first. */
+    breakdown: { label: string; n: number }[];
+  } | null;
   latestAward: { certType: string; level: string | null; siteId: string; date: string | null } | null;
   expiry: {
     count: number; // in scadenza < 6 mesi
@@ -57,6 +74,8 @@ export function useIntroStrip() {
 
       const now = Date.now();
       let achieved = 0, platinum = 0, gold = 0, inProgress = 0, potential = 0;
+      const achievedGroups = new Map<string, number>();
+      const certifiedSites = new Set<string>();
       let latestAward: IntroStripData['latestAward'] = null;
       let lastTs = 0;
       let expCount = 0;
@@ -87,9 +106,16 @@ export function useIntroStrip() {
 
         if (state === 'achieved') {
           achieved++;
+          certifiedSites.add(r.site_id);
           const lvl = (r.cert_level || '').toLowerCase();
           if (lvl.includes('platinum')) platinum++;
           else if (lvl.includes('gold')) gold++;
+          const group = lvl.includes('platinum') ? 'Platinum'
+            : lvl.includes('gold') ? 'Gold'
+            : r.cert_level ? r.cert_level.trim()
+            : RATED_SCHEMES.has(r.cert_type) ? 'TBD'
+            : r.cert_type;
+          achievedGroups.set(group, (achievedGroups.get(group) || 0) + 1);
           const ts = new Date(r.issued_date || r.created_at || 0).getTime();
           if (ts > lastTs) {
             lastTs = ts;
@@ -105,7 +131,10 @@ export function useIntroStrip() {
             }
           }
         } else if (state === 'potential') potential++;
-        else inProgress++; // in corso + pipeline + quotate
+        // In progress = in corso + quotate + "completato": for the owner
+        // "completato" means the fit-out is finished, not that the certificate
+        // has been awarded (decision of 19/12/2026).
+        else inProgress++;
       }
 
       /* ── energia: delta 30gg vs 30 precedenti sul sito col consumo maggiore.
@@ -162,8 +191,12 @@ export function useIntroStrip() {
             pipeline     = monitoring planned (site label or certification
               project) for a domain that has no device yet. It used to be
               "neither label", which put every certification-only site there. ── */
-      const allSites = await readAll<{ id: string; monitoring_types: string[] | null }>(
-        () => supabase!.from('sites').select('id, monitoring_types').order('id'));
+      // Canceled sites are out of every count (owner, 19/12/2026): they were
+      // 13 of Fendi's 144. A site with no project and no device stays in (it
+      // can be an energy audit).
+      const everySite = await readAll<{ id: string; monitoring_types: string[] | null; status: string | null }>(
+        () => supabase!.from('sites').select('id, monitoring_types, status').order('id'));
+      const allSites = everySite.filter(s => (s.status || '').toLowerCase() !== 'canceled');
       const installedEnergy = new Set<string>();
       const installedAir = new Set<string>();
       for (const d of devs) {
@@ -174,16 +207,28 @@ export function useIntroStrip() {
       const hasType = (mt: string[] | null, re: RegExp) => Array.isArray(mt) && mt.some(t => re.test(t));
       const energyN = allSites.filter(s => installedEnergy.has(s.id)).length;
       const airN = allSites.filter(s => installedAir.has(s.id)).length;
-      const pipelineN = allSites.filter(s =>
-        ((hasType(s.monitoring_types, /energy/i) || certPlansEnergy.has(s.id)) && !installedEnergy.has(s.id)) ||
-        ((hasType(s.monitoring_types, /air/i) || certPlansAir.has(s.id)) && !installedAir.has(s.id))
-      ).length;
+      const waitsEnergy = (s: { id: string; monitoring_types: string[] | null }) =>
+        (hasType(s.monitoring_types, /energy/i) || certPlansEnergy.has(s.id)) && !installedEnergy.has(s.id);
+      const waitsAir = (s: { id: string; monitoring_types: string[] | null }) =>
+        (hasType(s.monitoring_types, /air/i) || certPlansAir.has(s.id)) && !installedAir.has(s.id);
+      const pipelineN = allSites.filter(s => waitsEnergy(s) || waitsAir(s)).length;
+      const pipelineEnergyN = allSites.filter(waitsEnergy).length;
+      const pipelineAirN = allSites.filter(waitsAir).length;
+      const certifiedN = allSites.filter(s => certifiedSites.has(s.id)).length;
 
       return {
         portfolio: allSites.length > 0
-          ? { sites: allSites.length, energy: energyN, air: airN, pipeline: pipelineN }
+          ? {
+              sites: allSites.length, certified: certifiedN, energy: energyN, air: airN,
+              pipeline: pipelineN, pipelineEnergy: pipelineEnergyN, pipelineAir: pipelineAirN,
+            }
           : null,
-        certs: achieved > 0 || inProgress > 0 ? { achieved, platinum, gold, inProgress, potential } : null,
+        certs: achieved > 0 || inProgress > 0
+          ? {
+              achieved, platinum, gold, inProgress, potential,
+              breakdown: [...achievedGroups.entries()].map(([label, n]) => ({ label, n })).sort((a, b) => b.n - a.n),
+            }
+          : null,
         latestAward,
         expiry: { count: expCount, first, firstBeyond },
         energy,
