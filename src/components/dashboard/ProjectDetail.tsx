@@ -2448,7 +2448,12 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
   }, [energyTimeseriesResp, project, deviceMap, energyConsumptionData, bucketHours]);
 
   const estimatedCostData = useMemo(() => {
-    const livePrice = Number(liveEnergyPriceEur || 0.23);
+    // No configured price, no cost: the card used to fall back to an invented
+    // 0.23 EUR/kWh, so 40 real sites out of 43 showed a cost nobody had priced
+    // (and the periods table, with no fallback, showed 0.00 for the same site).
+    // The FGB showcase sites keep their demo price, as in the periods table.
+    const livePrice = Number(liveEnergyPriceEur || (demoProfile ? 0.23 : 0));
+    if (!(livePrice > 0)) return null;
     const totalKWh = totalBreakdownKwh > 0
       ? totalBreakdownKwh
       : (energyConsumptionData && energyConsumptionData.length > 0
@@ -2463,7 +2468,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
       totalKwh: totalKWh,
       pricePerKwh: livePrice
     };
-  }, [totalBreakdownKwh, liveEnergyPriceEur, energyConsumptionData, bucketHours]);
+  }, [totalBreakdownKwh, liveEnergyPriceEur, energyConsumptionData, bucketHours, demoProfile]);
 
   const estimatedPricePerKwhDisplay = useMemo(() => {
     if (!estimatedCostData) return null;
@@ -2581,12 +2586,12 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
       monthKey: string;     // YYYY-MM per ordinamento
       monthLabel: string;   // "Mar 2025"
       totalKwh: number;
-      totalCost: number;
+      totalCost: number | null;   // null = no energy price for that period
       days: Map<string, {   // Map per unire eventuali record doppi nello stesso giorno
         dayKey: string;     // YYYY-MM-DD
         dayLabel: string;   // "01 Mar 2025"
         kwh: number;
-        cost: number;
+        cost: number | null;
       }>
     }>();
 
@@ -2618,19 +2623,20 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
           monthKey,
           monthLabel: date.toLocaleDateString('it-IT', { month: 'short', year: 'numeric' }), // "Mar 2025"
           totalKwh: 0,
-          totalCost: 0,
+          totalCost: null,
           days: new Map()
         });
       }
       
       const monthEntry = monthsMap.get(monthKey)!;
       // Usa il prezzo in vigore alla data del consumo (versioned history).
+      // Without a price the cost is unknown (shown as a dash), not zero.
       const pricePerKwh = priceAtDate(date) || fallbackPrice;
-      const cost = kwh * pricePerKwh;
+      const cost = pricePerKwh > 0 ? kwh * pricePerKwh : null;
 
       // Aggiorna Totali Mese
       monthEntry.totalKwh += kwh;
-      monthEntry.totalCost += cost;
+      if (cost !== null) monthEntry.totalCost = (monthEntry.totalCost ?? 0) + cost;
 
       // 5. Gestione Giorno (Drill-down)
       if (!monthEntry.days.has(dayKey)) {
@@ -2638,12 +2644,12 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
           dayKey,
           dayLabel: date.toLocaleDateString('it-IT', { day: '2-digit', month: 'short', year: 'numeric' }), // "01 Mar 2025"
           kwh: 0,
-          cost: 0
+          cost: null
         });
       }
       const dayEntry = monthEntry.days.get(dayKey)!;
       dayEntry.kwh += kwh;
-      dayEntry.cost += cost;
+      if (cost !== null) dayEntry.cost = (dayEntry.cost ?? 0) + cost;
     });
 
     // 6. Trasformazione in Array e Ordinamento
