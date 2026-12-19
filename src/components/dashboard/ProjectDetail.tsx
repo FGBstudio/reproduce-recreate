@@ -2002,6 +2002,14 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
 
   // Plugs get their own line whenever the site meters them (it was drawn in
   // simulation only, so real plug meters were hidden inside "Other").
+  // A category that the site does not meter is not drawn at all: a flat line
+  // at zero with its legend entry looked like a broken reading (Lighting on a
+  // site that meters General + HVAC only).
+  const seriesShown = useMemo(() => {
+    const rows = (energyConsumptionData || []) as any[];
+    const has = (k: string) => rows.some((d) => (d[k] || 0) > 0);
+    return { HVAC: has('HVAC'), Lighting: has('Lighting'), Other: has('Other') };
+  }, [energyConsumptionData]);
   const hasPlugsSeries = useMemo(
     () => energyViewMode === 'category' && (energyConsumptionData || []).some((d: any) => (d.Plugs || 0) > 0),
     [energyConsumptionData, energyViewMode],
@@ -4914,7 +4922,8 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                                 />
                               )}
                               
-                              <Area 
+                              {seriesShown.Other && (
+<Area 
                                 type="monotone" 
                                 dataKey="Other" 
                                 stroke={ENERGY_CATEGORY_COLORS.Other} 
@@ -4924,6 +4933,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                                 strokeOpacity={isSimulationMode ? 0.95 : 1}
                                 name={isSimulationMode ? "Other (Simulated)" : "Other"}
                               />
+)}
                               
                               {(isSimulationMode || hasPlugsSeries) && (
                                 <Area 
@@ -4938,7 +4948,8 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                                 />
                               )}
                               
-                              <Area 
+                              {seriesShown.Lighting && (
+<Area 
                                 type="monotone" 
                                 dataKey="Lighting" 
                                 stroke={ENERGY_CATEGORY_COLORS.Lighting} 
@@ -4948,8 +4959,10 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                                 strokeOpacity={isSimulationMode ? 0.95 : 1}
                                 name={isSimulationMode ? "Lighting (Simulated)" : "Lighting"}
                               />
+)}
                               
-                              <Area 
+                              {seriesShown.HVAC && (
+<Area 
                                 type="monotone" 
                                 dataKey="HVAC" 
                                 stroke={ENERGY_CATEGORY_COLORS.HVAC} 
@@ -4959,6 +4972,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                                 strokeOpacity={isSimulationMode ? 0.95 : 1}
                                 name={isSimulationMode ? "HVAC (Simulated)" : "HVAC"}
                               />
+)}
                             </>
                           ) : (
                             <>
@@ -7405,7 +7419,8 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                 {!isSimulationMode && (
                   <Area type="monotone" dataKey="General" stroke={ENERGY_CATEGORY_COLORS.General} fillOpacity={1} fill="url(#colorGeneralFS)" name="General" />
                 )}
-                <Area 
+                {seriesShown.Other && (
+<Area 
                   type="monotone" 
                   dataKey="Other" 
                   stroke={ENERGY_CATEGORY_COLORS.Other} 
@@ -7415,6 +7430,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                   strokeOpacity={isSimulationMode ? 0.95 : 1}
                   name={isSimulationMode ? "Other (Simulated)" : "Other"} 
                 />
+)}
                 {(isSimulationMode || hasPlugsSeries) && (
                   <Area 
                     type="monotone" 
@@ -7427,7 +7443,8 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                     name={isSimulationMode ? "Plugs (Simulated)" : "Plugs"}
                   />
                 )}
-                <Area 
+                {seriesShown.Lighting && (
+<Area 
                   type="monotone" 
                   dataKey="Lighting" 
                   stroke={ENERGY_CATEGORY_COLORS.Lighting} 
@@ -7437,7 +7454,9 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                   strokeOpacity={isSimulationMode ? 0.95 : 1}
                   name={isSimulationMode ? "Lighting (Simulated)" : "Lighting"} 
                 />
-                <Area 
+)}
+                {seriesShown.HVAC && (
+<Area 
                   type="monotone" 
                   dataKey="HVAC" 
                   stroke={ENERGY_CATEGORY_COLORS.HVAC} 
@@ -7447,6 +7466,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                   strokeOpacity={isSimulationMode ? 0.95 : 1}
                   name={isSimulationMode ? "HVAC (Simulated)" : "HVAC"} 
                 />
+)}
               </>
             ) : (
               <>
