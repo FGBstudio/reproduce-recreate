@@ -1,6 +1,7 @@
 import { useState, useMemo, useRef, ReactNode, useCallback, TouchEvent, useEffect, Fragment, Children } from "react";
 import { hapticLight } from "@/lib/native";
 import { energyBucket, otherRemainder } from "@/lib/energyCategories";
+import { SystemConsumptionTooltip } from "@/components/dashboard/SystemConsumptionTooltip";
 import { ENERGY_CATEGORY_COLORS } from "@/lib/energyCategoryColors";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Wind, Thermometer, Droplet, Droplets, Award, Lightbulb, Cloud, Image, FileJson, FileSpreadsheet, Maximize2, X, Building2, Tag, FileText, Loader2, LayoutDashboard, Activity, Gauge, Sparkles, Settings, Zap, Receipt, Info, AlertTriangle, Sun, Moon, Ruler } from "lucide-react";
@@ -5699,15 +5700,9 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                               tick={{ fontSize: 10, fill: '#9ca3af' }} 
                               tickFormatter={(val) => Number(val).toLocaleString('it-IT', { notation: "compact" })}
                             />
-                            <Tooltip 
+                            <Tooltip
                               cursor={{ fill: '#f9fafb', opacity: 0.5 }}
-                              contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                              formatter={(value: any, name: string) => [Number(value).toFixed(2) + ' kWh', name]}
-                              labelFormatter={(label: string) => {
-                                // Always show full DD/MM HH:mm in tooltip
-                                return label;
-                              }}
-                              labelStyle={{ color: '#374151', fontWeight: 600, marginBottom: '0.5rem' }}
+                              content={<SystemConsumptionTooltip totalLabel={energyViewMode === 'category' ? 'General (total)' : 'Total'} />}
                             />
                             <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} iconType="circle" />
                             
@@ -7588,13 +7583,10 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
               tick={{ fontSize: 10, fill: '#9ca3af' }} 
               tickFormatter={(val) => Number(val).toLocaleString('it-IT', { notation: "compact" })}
             />
-            <Tooltip 
-              cursor={{ fill: '#f9fafb', opacity: 0.5 }}
-              contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-              formatter={(value: any, name: string) => [Number(value).toFixed(2) + ' kWh', name]}
-              labelFormatter={(label: string) => label}
-              labelStyle={{ color: '#374151', fontWeight: 600, marginBottom: '0.5rem' }}
-            />
+            <Tooltip
+                              cursor={{ fill: '#f9fafb', opacity: 0.5 }}
+                              content={<SystemConsumptionTooltip totalLabel={energyViewMode === 'category' ? 'General (total)' : 'Total'} />}
+                            />
             <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px' }} iconType="circle" />
             
             {/* Generazione Dinamica delle Barre (Stack) */}
