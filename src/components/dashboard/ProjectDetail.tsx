@@ -2440,8 +2440,10 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
   // --- FIX: DENSITÀ ENERGETICA (Variabile: ENERGIA, Operazione: SOMMA) ---
   const densityValue = useMemo(() => {
     const data = energyTimeseriesResp?.data;
-    const area = Number(project?.area_m2 || 850);
-    if (!area || area <= 0) return "---";
+    // A real site with no area has no density: it used to be divided by an
+    // invented 850 m2 (the phone view never did). Showcase sites keep it.
+    const area = Number(project?.area_m2 || (demoProfile ? 850 : 0));
+    if (!area || area <= 0) return "—";
 
     let totalKWh = 0;
     if (Array.isArray(data) && data.length > 0) {
@@ -2461,7 +2463,8 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
     }
 
     return (totalKWh / area).toFixed(1);
-  }, [energyTimeseriesResp, project, deviceMap, energyConsumptionData, bucketHours]);
+  }, [energyTimeseriesResp, project, deviceMap, energyConsumptionData, bucketHours, demoProfile]);
+  const siteAreaMissing = !demoProfile && !(Number(project?.area_m2 || 0) > 0);
 
   const estimatedCostData = useMemo(() => {
     // No configured price, no cost: the card used to fall back to an invented
@@ -5015,7 +5018,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                         <p className="text-xl md:text-3xl font-bold text-slate-900" title={areaBasisNote}>{densityValue}</p>
                         <p className="text-[9px] md:text-xs text-muted-foreground mt-0.5 md:mt-1">kWh/m²</p>
                         {/* Nota: Il trend "vs anno precedente" richiederebbe una query separata, per ora lo nascondiamo o lasciamo statico */}
-                        <div className="mt-1 md:mt-2 text-[11px] md:text-xs text-muted-foreground font-medium">{t('pd.in_selected_period')}</div>
+                        <div className="mt-1 md:mt-2 text-[11px] md:text-xs text-muted-foreground font-medium">{siteAreaMissing ? t('pd.site_area_not_set') : t('pd.in_selected_period')}</div>
                       </div>
                       {/* Widget Costo Stimato */}
                       <div className="bg-foreground/95 backdrop-blur-sm rounded-xl md:rounded-2xl p-3 md:p-5 shadow-lg text-center">
