@@ -1,5 +1,6 @@
 import { useState, useMemo, useRef, ReactNode, useCallback, TouchEvent, useEffect, Fragment, Children } from "react";
 import { hapticLight } from "@/lib/native";
+import { energyBucket, otherRemainder } from "@/lib/energyCategories";
 import { ENERGY_CATEGORY_COLORS } from "@/lib/energyCategoryColors";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Wind, Thermometer, Droplet, Droplets, Award, Lightbulb, Cloud, Image, FileJson, FileSpreadsheet, Maximize2, X, Building2, Tag, FileText, Loader2, LayoutDashboard, Activity, Gauge, Sparkles, Settings, Zap, Receipt, Info, AlertTriangle, Sun, Moon, Ruler } from "lucide-react";
@@ -1827,7 +1828,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
         groupedMap.set(tsKey, {
           ts: tsKey,
           label: label,
-          General: 0, HVAC: 0, Lighting: 0, Other: 0
+          General: 0, HVAC: 0, Lighting: 0, Plugs: 0, Other: 0
         });
       }
 
@@ -1847,14 +1848,16 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
             return; 
         }
 
-        const cat = deviceInfo.category;
+        const cat = energyBucket(deviceInfo.category, deviceInfo.label);
 
         if (cat === 'general') {
-            entry.General += val; 
+            entry.General += val;
         } else if (cat === 'hvac') {
             entry.HVAC += val;
         } else if (cat === 'lighting') {
             entry.Lighting += val;
+        } else if (cat === 'plugs') {
+            entry.Plugs += val;
         } else {
             entry.Other += val;
         }
@@ -1866,17 +1869,14 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
     });
 
     // "Other" is what the general meter measures beyond the sub-metered
-    // categories. It used to be only the sum of sub-meters with another
-    // category, so a site with a general meter and an HVAC meter showed
-    // General 16.1, HVAC 3.3 and Other 0: the 12.8 kW in between had no name
-    // (the breakdown ring already computed it as the remainder).
-    // Sub-meters of other categories are inside the general total, so they
-    // stay in "Other". With no general reading for a bucket, the sum of those
-    // sub-meters is kept as it was.
+    // categories (rule in lib/energyCategories.ts): General − HVAC − Lighting
+    // − Plugs. Sub-meters of a category not drawn on its own are inside the
+    // general total, so they stay in "Other". With no general reading for a
+    // bucket, the sum of those sub-meters is kept as it was.
     if (energyViewMode === 'category' && !(isSimulationMode && hasOnlyGeneralMeters)) {
       groupedMap.forEach((entry) => {
         if (entry.General > 0) {
-          entry.Other = Math.max(0, entry.General - entry.HVAC - entry.Lighting);
+          entry.Other = otherRemainder(entry.General, entry.HVAC, entry.Lighting, entry.Plugs);
         }
       });
     }
@@ -1998,6 +1998,13 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
     dailyBenchmarksMap,
     findClosestWeather
   ]);
+
+  // Plugs get their own line whenever the site meters them (it was drawn in
+  // simulation only, so real plug meters were hidden inside "Other").
+  const hasPlugsSeries = useMemo(
+    () => energyViewMode === 'category' && (energyConsumptionData || []).some((d: any) => (d.Plugs || 0) > 0),
+    [energyConsumptionData, energyViewMode],
+  );
 
   // ENERGY PERIOD AVERAGES for Overview Section
   const energyPeriodAverages = useMemo(() => {
@@ -4877,7 +4884,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                                 name={isSimulationMode ? "Other (Simulated)" : "Other"}
                               />
                               
-                              {isSimulationMode && (
+                              {(isSimulationMode || hasPlugsSeries) && (
                                 <Area 
                                   type="monotone" 
                                   dataKey="Plugs" 
@@ -4886,7 +4893,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                                   fill="url(#colorPlugsSim)" 
                                   strokeWidth={2}
                                   strokeOpacity={0.95}
-                                  name="Plugs (Simulated)"
+                                  name={isSimulationMode ? "Plugs (Simulated)" : "Plugs"}
                                 />
                               )}
                               
@@ -7357,7 +7364,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                   strokeOpacity={isSimulationMode ? 0.95 : 1}
                   name={isSimulationMode ? "Other (Simulated)" : "Other"} 
                 />
-                {isSimulationMode && (
+                {(isSimulationMode || hasPlugsSeries) && (
                   <Area 
                     type="monotone" 
                     dataKey="Plugs" 
@@ -7366,7 +7373,7 @@ const ProjectDetail = ({ project, onClose, initialDashboard }: ProjectDetailProp
                     fill="url(#colorPlugsSimFS)" 
                     strokeWidth={2}
                     strokeOpacity={0.95}
-                    name="Plugs (Simulated)" 
+                    name={isSimulationMode ? "Plugs (Simulated)" : "Plugs"}
                   />
                 )}
                 <Area 
